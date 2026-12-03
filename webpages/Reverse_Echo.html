@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reverse Echo</title>
+<style>
+:root{
+  --bg:#f6f4fb; --ink:#2b2a33;
+  --red:#ffb3ba; --red-i:#e8222e;
+  --green:#bdebd0; --green-i:#2fa65a;
+  --navy:#b4b6f5; --navy-i:#e8222e;
+  --sky:#aedcf5; --sky-i:#1b9be0;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17161d;--ink:#f1eff7}}
+:root[data-theme="dark"]{--bg:#17161d;--ink:#f1eff7}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;touch-action:manipulation}
+#app{
+  height:100%;width:min(100vw,calc(100dvh*.58));margin:0 auto;padding:14px;
+  display:grid;grid-template-columns:1fr 1fr;
+  grid-template-rows:3fr 2.6fr 2.7fr .9fr;gap:14px;
+}
+.pad{
+  border:0;margin:0;padding:0;font:inherit;color:inherit;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:8%;
+  border-radius:12% / 18%;
+  transition:transform .6s cubic-bezier(.3,2.1,.45,1),opacity .35s ease,box-shadow .3s;
+  box-shadow:0 6px 0 rgba(0,0,0,.09);
+  container-type:size;
+  will-change:transform;
+}
+.pad.press{transition:transform .09s ease-out;transform:scale(.93)}
+.wide{grid-column:1/3}
+#rec{background:var(--red)}
+#fx{background:var(--green);cursor:default}
+#rec2{background:var(--navy)}
+#fx2{background:var(--sky);cursor:default}
+.pad.off{opacity:.5;pointer-events:none;box-shadow:none}
+.pad:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.sec{border-radius:12% / 18%}
+.sec>.pad{box-shadow:none;background:transparent;border-radius:0;padding:0;flex:1 1 0;min-width:0;height:100%}
+.sec>.pad.press{transform:scale(.86)}
+.sec>.pad.on svg{animation:glow .7s ease-in-out infinite alternate}
+@keyframes glow{to{transform:scale(1.14)}}
+.sec{container-type:size;display:flex;align-items:stretch;justify-content:center;gap:0;transition:opacity .35s ease;box-shadow:0 6px 0 rgba(0,0,0,.09)}
+.sec.off{opacity:.5;pointer-events:none;box-shadow:none}
+.sec.off>.pad{pointer-events:none}
+svg{display:block;overflow:visible}
+.ring{width:min(50cqw,56cqh);height:auto}
+.wide .ring{width:min(30cqw,56cqh)}
+.arrow{width:min(56cqw,46cqh);height:auto}
+.dot{transform-origin:center;transform-box:fill-box;transition:transform .35s cubic-bezier(.3,2,.45,1),rx .3s}
+.recording .dot{animation:beat 1s ease-in-out infinite}
+.recording .ringc{animation:ripple 1s ease-out infinite;transform-origin:center;transform-box:fill-box}
+@keyframes beat{50%{transform:scale(.55)}}
+@keyframes ripple{0%{transform:scale(1);opacity:1}100%{transform:scale(1.25);opacity:.25}}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);transform:translate(-50%,200%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-size:14px;max-width:88vw;text-align:center;transition:transform .5s cubic-bezier(.3,1.8,.45,1);z-index:5}
+#toast.show{transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){.pad,.sec,#toast{transition-duration:.01s}.recording .dot,.recording .ringc,.on svg{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <button class="pad wide" id="rec" aria-label="Record original audio"></button>
+  <div class="sec wide off" id="fx">
+    <button class="pad" data-p="a" data-r="0" aria-label="Play original"></button>
+    <button class="pad" data-p="a" data-r="1" aria-label="Play original reversed"></button>
+  </div>
+  <button class="pad off" id="rec2" aria-label="Record your imitation"></button>
+  <div class="sec off" id="fx2">
+    <button class="pad" data-p="b" data-r="0" aria-label="Play imitation"></button>
+    <button class="pad" data-p="b" data-r="1" aria-label="Play imitation reversed"></button>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<script>
+(function(){
+const REC=(c)=>`<svg class="ring" viewBox="0 0 80 80"><g class="ringc"><circle cx="40" cy="40" r="33" fill="rgba(255,255,255,.45)" stroke="${c}" stroke-width="6"/></g><circle class="dot" cx="40" cy="40" r="15" fill="${c}"/></svg>`;
+const ARR=(c,flip)=>`<svg class="arrow" viewBox="0 0 64 52" ${flip?'style="transform:scaleX(-1)"':''}><path d="M4 17h28V5l28 21-28 21V35H4z" fill="rgba(255,255,255,.5)" stroke="${c}" stroke-width="5" stroke-linejoin="round"/></svg>`;
+const $=s=>document.querySelector(s);
+const rec=$('#rec'),rec2=$('#rec2'),fx=$('#fx'),fx2=$('#fx2');
+rec.innerHTML=REC('var(--red-i)');rec2.innerHTML=REC('var(--navy-i)');
+document.querySelectorAll('#fx .pad').forEach((b,i)=>b.innerHTML=ARR('var(--green-i)',i));
+document.querySelectorAll('#fx2 .pad').forEach((b,i)=>b.innerHTML=ARR('var(--sky-i)',i));
+
+let ctx=null;
+const ac=()=>{ if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();} if(ctx.state==='suspended')ctx.resume(); return ctx; };
+const slots={a:null,b:null};
+let cur=null, rs=null, src=null, srcBtn=null;
+
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3200);}
+const buzz=n=>{try{navigator.vibrate&&navigator.vibrate(n)}catch(e){}};
+
+function refresh(){
+  const r=rs?rs.slot:null;
+  rec.classList.toggle('off',!(r===null||r==='a'));
+  fx.classList.toggle('off',!(slots.a&&!r));
+  rec2.classList.toggle('off',!(slots.a&&(r===null||r==='b')));
+  fx2.classList.toggle('off',!(slots.b&&!r));
+  rec.classList.toggle('recording',r==='a');
+  rec2.classList.toggle('recording',r==='b');
+}
+
+function stopPlay(){
+  if(src){try{src.onended=null;src.stop()}catch(e){} src=null;}
+  if(srcBtn){srcBtn.classList.remove('on');srcBtn=null;}
+}
+
+function play(slot,rev,btn){
+  const s=slots[slot]; if(!s)return;
+  const c=ac(); stopPlay();
+  const n=c.createBufferSource();
+  n.buffer=rev?s.rev:s.fwd; n.connect(c.destination);
+  n.onended=()=>{ if(src===n){stopPlay();} };
+  src=n;srcBtn=btn;btn.classList.add('on');
+  n.start();
+}
+
+function pickMime(){
+  const t=['audio/webm;codecs=opus','audio/mp4','audio/webm','audio/ogg'];
+  if(window.MediaRecorder&&MediaRecorder.isTypeSupported){for(const m of t){if(MediaRecorder.isTypeSupported(m))return m;}}
+  return '';
+}
+
+async function build(blob){
+  const c=ac();
+  const ab=await blob.arrayBuffer();
+  const fwd=await new Promise((res,rej)=>c.decodeAudioData(ab,res,rej));
+  const rev=c.createBuffer(fwd.numberOfChannels,fwd.length,fwd.sampleRate);
+  for(let ch=0;ch<fwd.numberOfChannels;ch++){
+    rev.copyToChannel(fwd.getChannelData(ch).slice().reverse(),ch);
+  }
+  return {fwd,rev};
+}
+
+async function start(slot){
+  if(!navigator.mediaDevices||!window.MediaRecorder){toast('This browser cannot record audio. Try Chrome or Safari.');return;}
+  stopPlay(); ac();
+  let stream;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}});}
+  catch(e){toast('Microphone blocked. Allow mic access in your browser settings.');return;}
+  const mime=pickMime();
+  const mr=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+  const chunks=[];
+  mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  mr.onstop=async()=>{
+    stream.getTracks().forEach(t=>t.stop());
+    rs=null;
+    try{
+      const built=await build(new Blob(chunks,{type:mr.mimeType||mime||'audio/webm'}));
+      slots[slot]=built;
+      if(slot==='a')slots.b=null;
+    }catch(e){toast('That recording could not be read. Record again.');}
+    refresh();
+  };
+  rs={slot,mr};
+  mr.start(); buzz(15); refresh();
+}
+
+function toggle(slot){
+  if(rs&&rs.slot===slot){rs.mr.state!=='inactive'&&rs.mr.stop();buzz(10);}
+  else if(!rs){start(slot);}
+}
+rec.addEventListener('click',()=>toggle('a'));
+rec2.addEventListener('click',()=>toggle('b'));
+document.querySelectorAll('.sec .pad').forEach(b=>b.addEventListener('click',()=>{buzz(8);play(b.dataset.p,b.dataset.r==='1',b);}));
+
+// bouncy press feel
+document.querySelectorAll('.pad').forEach(b=>{
+  const dn=()=>b.classList.add('press'),up=()=>b.classList.remove('press');
+  b.addEventListener('pointerdown',dn);
+  ['pointerup','pointerleave','pointercancel'].forEach(e=>b.addEventListener(e,up));
+});
+refresh();
+})();
+</script>
+</body>
+</html>

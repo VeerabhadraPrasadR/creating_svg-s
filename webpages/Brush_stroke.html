@@ -1,0 +1,3909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SVG Gravity Drawer</title>
+
+    <!--
+        JSZip
+        Used later to package all collected SVGs
+        into one downloadable ZIP file.
+    -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+
+            width: 100%;
+            height: 100%;
+
+            margin: 0;
+
+            overflow: hidden;
+
+            background: white;
+        }
+
+        body {
+
+            font-family: Arial, sans-serif;
+
+            user-select: none;
+        }
+
+
+        /* ==================================================
+           MAIN WORKSPACE
+        ================================================== */
+
+        .workspace {
+
+            position: relative;
+
+            width: 100%;
+            height: 100%;
+
+            display: flex;
+
+            justify-content: center;
+            align-items: center;
+        }
+
+
+        /* ==================================================
+           DRAWING SECTION
+        ================================================== */
+
+        .drawing-wrapper {
+
+            position: relative;
+
+            width: 512px;
+            height: 512px;
+        }
+
+
+        #drawingCanvas {
+
+            width: 512px;
+            height: 512px;
+
+            display: block;
+
+            background: white;
+
+            border: 1px solid black;
+
+            touch-action: none;
+
+            cursor: crosshair;
+        }
+
+
+        /* ==================================================
+           DRAWING BUTTONS
+        ================================================== */
+
+        .controls {
+
+            position: absolute;
+
+            left: 0;
+            right: 0;
+
+            top: calc(100% + 12px);
+
+            display: flex;
+
+            justify-content: space-between;
+        }
+
+
+        button {
+
+            padding: 6px 12px;
+
+            background: white;
+
+            border: 1px solid black;
+
+            font-size: 14px;
+
+            cursor: pointer;
+        }
+
+
+        button:hover {
+
+            background: #f2f2f2;
+        }
+
+
+        /* ==================================================
+           BAG
+        ================================================== */
+
+        #bag {
+
+            position: fixed;
+
+            right: 8%;
+
+            bottom: 7%;
+
+            width: 320px;
+            height: 320px;
+
+            object-fit: contain;
+
+            cursor: pointer;
+
+            z-index: 20;
+
+            transition:
+                transform 0.18s ease;
+        }
+
+
+        /*
+            Bag reaction when a drawing is being
+            dragged over it.
+        */
+
+        #bag.bag-hover {
+
+            transform:
+                scale(1.08)
+                rotate(-2deg);
+        }
+
+
+        /*
+            A slightly stronger reaction when the
+            object is actually dropped.
+        */
+
+        #bag.bag-catch {
+
+            animation:
+                bagCatch 0.35s ease;
+        }
+
+
+        @keyframes bagCatch {
+
+            0% {
+                transform: scale(1);
+            }
+
+            40% {
+                transform: scale(1.14) rotate(2deg);
+            }
+
+            70% {
+                transform: scale(0.96) rotate(-1deg);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+
+        /* ==================================================
+           FALLING DRAWINGS LAYER
+        ================================================== */
+
+        #fallingLayer {
+
+            position: fixed;
+
+            inset: 0;
+
+            overflow: hidden;
+
+            pointer-events: none;
+
+            z-index: 10;
+        }
+
+
+        /* ==================================================
+           FALLING OBJECT
+        ================================================== */
+
+        .falling-object {
+
+            position: absolute;
+
+            width: 256px;
+            height: 256px;
+
+            pointer-events: auto;
+
+            cursor: grab;
+
+            touch-action: none;
+
+            z-index: 15;
+
+            /*
+                Don't let the browser select or drag
+                the image itself.
+            */
+
+            user-select: none;
+
+            -webkit-user-drag: none;
+        }
+
+
+        .falling-object:active {
+
+            cursor: grabbing;
+        }
+
+
+        .falling-object img {
+
+            width: 100%;
+            height: 100%;
+
+            object-fit: contain;
+
+            display: block;
+
+            pointer-events: none;
+
+            user-select: none;
+
+            -webkit-user-drag: none;
+        }
+
+
+        /*
+            Object being manually dragged.
+        */
+
+        .falling-object.dragging {
+
+            cursor: grabbing;
+
+            z-index: 100;
+        }
+
+
+        /* ==================================================
+           BAG COUNTER
+        ================================================== */
+
+        #bagCounter {
+
+            position: fixed;
+
+            right: calc(8% + 10px);
+
+            bottom: calc(7% - 30px);
+
+            min-width: 24px;
+
+            text-align: center;
+
+            font-size: 13px;
+
+            z-index: 25;
+
+            pointer-events: none;
+        }
+
+        /* ==================================================
+           COLOR WHEEL (left of canvas)
+        ================================================== */
+
+        .side-panel {
+
+            position: fixed;
+
+            top: calc(50% - 256px);
+
+            width: 240px;
+
+            z-index: 5;
+        }
+
+        #colorPanel {
+
+            left: max(16px, calc(50% - 256px - 40px - 240px));
+
+            bottom: 24px;
+
+            display: flex;
+
+            flex-direction: column;
+        }
+
+        .wheel-group {
+
+            flex: none;
+        }
+
+        /* The two tool blocks share the rest of the bottom-left
+           with equal gaps between them. */
+
+        .tool-area {
+
+            flex: 1;
+
+            min-height: 0;
+
+            display: flex;
+
+            flex-direction: column;
+
+            justify-content: space-evenly;
+        }
+
+        .tool-title {
+
+            margin-bottom: 8px;
+
+            font-size: 13px;
+
+            font-weight: bold;
+        }
+
+        .tool-block small {
+
+            display: block;
+
+            margin-top: 6px;
+
+            font-size: 11px;
+
+            color: #666;
+        }
+
+        .slider-row {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 8px;
+        }
+
+        #sizeSlider {
+
+            width: 160px;
+
+            flex: none;
+
+            margin: 0;
+
+            accent-color: black;
+
+            cursor: pointer;
+        }
+
+        #sizeMax {
+
+            width: 56px;
+
+            padding: 4px 6px;
+
+            border: 1px solid black;
+
+            font-size: 13px;
+
+            font-family: inherit;
+
+            user-select: text;
+        }
+
+        .style-btn {
+
+            display: block;
+
+            width: 100%;
+
+            margin-bottom: 6px;
+
+            text-align: left;
+        }
+
+        .style-btn span {
+
+            float: right;
+
+            font-size: 11px;
+
+            opacity: 0.7;
+        }
+
+        .style-btn.active,
+        .style-btn.active:hover {
+
+            background: black;
+
+            color: white;
+        }
+
+        #modeStatus {
+
+            margin-top: 8px;
+
+            font-size: 12px;
+
+            color: #555;
+        }
+
+        #modeStatus.erasing {
+
+            color: black;
+
+            font-weight: bold;
+        }
+
+        #wheelCanvas {
+
+            display: block;
+
+            width: 240px;
+            height: 240px;
+
+            touch-action: none;
+
+            cursor: crosshair;
+        }
+
+        .color-readout {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 10px;
+
+            margin-top: 8px;
+
+            font-size: 13px;
+        }
+
+        #colorSwatch {
+
+            width: 22px;
+            height: 22px;
+
+            border: 1px solid black;
+
+            background: #000000;
+        }
+
+
+        /* ==================================================
+           FILE NAME BOX (right of canvas)
+        ================================================== */
+
+        #nameBox {
+
+            left: calc(50% + 256px + 40px);
+
+            visibility: hidden;
+
+            opacity: 0;
+
+            transform: translateY(6px);
+
+            transition:
+                opacity 0.2s ease,
+                transform 0.2s ease,
+                visibility 0s linear 0.2s;
+        }
+
+        #nameBox.show {
+
+            visibility: visible;
+
+            opacity: 1;
+
+            transform: translateY(0);
+
+            transition:
+                opacity 0.2s ease,
+                transform 0.2s ease;
+        }
+
+        #nameBox label {
+
+            display: block;
+
+            margin-bottom: 6px;
+
+            font-size: 13px;
+        }
+
+        #fileNameInput {
+
+            width: 100%;
+
+            padding: 7px 9px;
+
+            border: 1px solid black;
+
+            font-size: 14px;
+
+            font-family: inherit;
+
+            user-select: text;
+        }
+
+        #nameBox small {
+
+            display: block;
+
+            margin-top: 6px;
+
+            font-size: 11px;
+
+            color: #666;
+        }
+
+
+        /* ==================================================
+           NAME TAG THAT RIDES ON THE FALLING DRAWING
+        ================================================== */
+
+        .falling-label {
+
+            position: absolute;
+
+            left: 50%;
+            bottom: 6px;
+
+            transform: translateX(-50%);
+
+            max-width: 94%;
+
+            padding: 2px 8px;
+
+            background: rgba(255, 255, 255, 0.92);
+
+            border: 1px solid black;
+
+            font-size: 12px;
+
+            white-space: nowrap;
+
+            overflow: hidden;
+
+            text-overflow: ellipsis;
+
+            pointer-events: none;
+        }
+
+        #penStatus {
+
+            margin-top: 8px;
+
+            font-size: 12px;
+
+            color: #555;
+
+            line-height: 1.35;
+        }
+
+        .fallback-row {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 6px;
+
+            margin-top: 8px;
+
+            font-size: 12px;
+
+            color: #555;
+
+            cursor: pointer;
+        }
+
+
+        /* ==================================================
+           ANIMATE PANEL (under the canvas)
+        ================================================== */
+
+        #animPanel {
+
+            position: fixed;
+
+            left: calc(50% - 256px);
+
+            width: 512px;
+
+            top: calc(50% + 256px + 62px);
+
+            bottom: 14px;
+
+            display: flex;
+
+            gap: 16px;
+
+            z-index: 5;
+        }
+
+        #animPreview {
+
+            position: relative;
+
+            flex: none;
+
+            height: 100%;
+
+            max-height: 200px;
+
+            aspect-ratio: 1;
+
+            border: 1px solid black;
+
+            background: white;
+
+            overflow: hidden;
+        }
+
+        #animImg {
+
+            display: none;
+
+            width: 100%;
+
+            height: 100%;
+
+            object-fit: contain;
+        }
+
+        #animHint {
+
+            position: absolute;
+
+            inset: 0;
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            font-size: 12px;
+
+            color: #888;
+
+            text-align: center;
+
+            padding: 8px;
+        }
+
+        .anim-controls {
+
+            flex: 1;
+
+            min-width: 0;
+
+            overflow: auto;
+        }
+
+        .anim-title {
+
+            margin-bottom: 8px;
+
+            font-size: 13px;
+
+            font-weight: bold;
+        }
+
+        .anim-grid {
+
+            display: grid;
+
+            grid-template-columns: 1fr 1fr;
+
+            gap: 6px 10px;
+        }
+
+        .anim-grid label {
+
+            display: block;
+
+            font-size: 11px;
+
+            color: #555;
+        }
+
+        .anim-grid input {
+
+            display: block;
+
+            width: 100%;
+
+            margin-top: 2px;
+
+            padding: 3px 6px;
+
+            border: 1px solid black;
+
+            font-size: 13px;
+
+            font-family: inherit;
+
+            user-select: text;
+        }
+
+        .anim-buttons {
+
+            display: flex;
+
+            flex-wrap: wrap;
+
+            gap: 6px;
+
+            margin-top: 10px;
+        }
+
+        .anim-buttons button:disabled {
+
+            opacity: 0.4;
+
+            cursor: default;
+        }
+
+        #animInfo {
+
+            margin-top: 8px;
+
+            font-size: 12px;
+
+            color: #555;
+
+            line-height: 1.35;
+        }
+
+    </style>
+</head>
+
+
+<body>
+
+
+    <!-- ==================================================
+         DRAWING AREA
+    ================================================== -->
+
+    <main class="workspace">
+
+        <div class="drawing-wrapper">
+
+            <svg
+                id="drawingCanvas"
+
+                viewBox="0 0 512 512"
+
+                xmlns="http://www.w3.org/2000/svg"
+            >
+            </svg>
+
+
+            <div class="controls">
+
+                <button id="eraseButton">
+                    Erase
+                </button>
+
+                <button id="doneButton">
+                    Done
+                </button>
+
+            </div>
+
+        </div>
+
+    </main>
+
+
+    <!-- ==================================================
+         COLOR WHEEL
+    ================================================== -->
+
+    <div class="side-panel" id="colorPanel">
+
+        <div class="wheel-group">
+
+        <canvas id="wheelCanvas"></canvas>
+
+        <div class="color-readout">
+            <span id="colorSwatch"></span>
+            <span id="colorHex">#000000</span>
+        </div>
+
+        <div id="penStatus">
+            Input: move over the canvas to detect your pen
+        </div>
+
+        <label class="fallback-row">
+            <input type="checkbox" id="speedPressure">
+            Simulate pressure from speed (fallback)
+        </label>
+
+        </div>
+
+
+        <div class="tool-area">
+
+            <!-- BRUSH SIZE -->
+
+            <div class="tool-block">
+
+                <div class="tool-title">
+                    Brush size: <span id="sizeValue">7</span> px
+                </div>
+
+                <div class="slider-row">
+
+                    <input
+                        type="range"
+                        id="sizeSlider"
+                        min="1"
+                        max="20"
+                        step="1"
+                        value="7"
+                    >
+
+                    <input
+                        type="number"
+                        id="sizeMax"
+                        min="2"
+                        max="500"
+                        value="20"
+                        title="Slider maximum"
+                    >
+
+                </div>
+
+                <small>
+                    The box sets the slider's maximum size.
+                </small>
+
+            </div>
+
+
+            <!-- BRUSH STYLE -->
+
+            <div class="tool-block">
+
+                <div class="tool-title">Brush style</div>
+
+                <button type="button" class="style-btn active" data-style="default">
+                    Default
+                </button>
+
+                <button type="button" class="style-btn" data-style="calligraphy">
+                    Calligraphy
+                </button>
+
+                <button type="button" class="style-btn" data-style="sketch">
+                    Sketch pen <span>65% opacity</span>
+                </button>
+
+                <div id="modeStatus">
+                    Mode: Pen &middot; press E for eraser
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- ==================================================
+         FILE NAME BOX (appears once something is drawn)
+    ================================================== -->
+
+    <div class="side-panel" id="nameBox">
+
+        <label for="fileNameInput">File name</label>
+
+        <input
+            id="fileNameInput"
+            type="text"
+            maxlength="80"
+            placeholder="e.g. red-door"
+            autocomplete="off"
+            spellcheck="false"
+        >
+
+        <small>
+            Used for the file inside the ZIP
+            and as the tag on the falling drawing.
+        </small>
+
+    </div>
+
+
+    <!-- ==================================================
+         ANIMATE PANEL
+    ================================================== -->
+
+    <section id="animPanel">
+
+        <div id="animPreview">
+
+            <img id="animImg" alt="Animation preview">
+
+            <div id="animHint">Preview appears here</div>
+
+        </div>
+
+
+        <div class="anim-controls">
+
+            <div class="anim-title">Animate</div>
+
+            <div class="anim-grid">
+
+                <label>
+                    Pixel slot (ms)
+                    <input type="number" id="animSlot" value="10" min="1" max="1000">
+                </label>
+
+                <label>
+                    Flight per pixel (ms)
+                    <input type="number" id="animFlight" value="600" min="1" max="10000">
+                </label>
+
+                <label>
+                    Fly-in distance (px)
+                    <input type="number" id="animFly" value="120" min="0" max="1000">
+                </label>
+
+                <label>
+                    Next stroke starts at (%)
+                    <input type="number" id="animNext" value="80" min="1" max="100">
+                </label>
+
+            </div>
+
+            <div class="anim-buttons">
+
+                <button type="button" id="animGenerate">Generate</button>
+
+                <button type="button" id="animReplay" disabled>Replay</button>
+
+                <button type="button" id="animDownload" disabled>Download SVG</button>
+
+            </div>
+
+            <div id="animInfo">Draw something, then press Generate.</div>
+
+        </div>
+
+    </section>
+
+
+    <!-- ==================================================
+         BAG
+    ================================================== -->
+
+    <img
+        id="bag"
+        src="bag.svg"
+        alt="SVG collection bag"
+        draggable="false"
+    >
+
+
+    <div id="bagCounter">
+        0
+    </div>
+
+
+    <!-- ==================================================
+         FALLING OBJECTS
+    ================================================== -->
+
+    <div id="fallingLayer"></div>
+
+
+<script>
+
+
+/* ======================================================
+   CONFIGURATION
+====================================================== */
+
+const CANVAS_SIZE = 512;
+
+
+/*
+    Every completed drawing becomes
+    a 256 × 256 draggable object.
+*/
+
+const OBJECT_SIZE = 256;
+
+
+/*
+    Gravity acceleration.
+*/
+
+const GRAVITY = 1100;
+
+
+/*
+    Maximum physics timestep.
+
+    Prevents huge jumps if the browser
+    temporarily freezes.
+*/
+
+const MAX_DELTA = 0.033;
+
+
+/*
+    How much of the screen width can be used
+    for random spawning.
+*/
+
+const SPAWN_MARGIN = 20;
+
+
+/* ======================================================
+   DOM
+====================================================== */
+
+const drawingCanvas =
+    document.getElementById(
+        "drawingCanvas"
+    );
+
+
+const fallingLayer =
+    document.getElementById(
+        "fallingLayer"
+    );
+
+
+const eraseButton =
+    document.getElementById(
+        "eraseButton"
+    );
+
+
+const doneButton =
+    document.getElementById(
+        "doneButton"
+    );
+
+
+const bag =
+    document.getElementById(
+        "bag"
+    );
+
+
+const bagCounter =
+    document.getElementById(
+        "bagCounter"
+    );
+
+
+/* ======================================================
+   DRAWING STATE
+====================================================== */
+
+let drawing = false;
+
+let currentStroke = null;
+
+let strokes = [];
+
+
+/* ======================================================
+   COLLECTED SVGs
+====================================================== */
+
+const collectedSVGs = [];
+
+
+/* File name for each collected SVG (same order). */
+
+const collectedNames = [];
+
+
+/* ======================================================
+   RESTING OBJECTS
+====================================================== */
+
+const restingObjects = [];
+
+
+/* ======================================================
+   GET SVG COORDINATES
+====================================================== */
+
+function getSVGPoint(event) {
+
+    const rect =
+        drawingCanvas.getBoundingClientRect();
+
+
+    const x =
+        (event.clientX - rect.left)
+        *
+        (CANVAS_SIZE / rect.width);
+
+
+    const y =
+        (event.clientY - rect.top)
+        *
+        (CANVAS_SIZE / rect.height);
+
+
+    return {
+        x,
+        y
+    };
+}
+
+
+/* ======================================================
+   PRESSURE SETTINGS
+====================================================== */
+
+/*
+    Stroke width = brush size * (MIN_WIDTH + pressure * PRESSURE_RANGE)
+    / (MIN_WIDTH + PRESSURE_RANGE), so the slider sets the
+    width at full pressure.
+
+    A mouse reports a constant pressure of 0.5, which gives
+    a width of 4 (the same as before). A stylus such as the
+    XP-Pen goes from about 1 (feather-light) to 7 (full press).
+*/
+
+const MIN_WIDTH = 1;
+const PRESSURE_RANGE = 6;
+const PRESSURE_CURVE = 1;       // below 1 = softer pen feels heavier
+const PRESSURE_SMOOTHING = 0.4; // 1 = raw, lower = smoother
+const MIN_POINT_DISTANCE = 1;   // px, ignores jitter
+
+
+const penStatus = document.getElementById("penStatus");
+
+const speedPressureBox = document.getElementById("speedPressure");
+
+let lastSample = null;
+
+
+/*
+    Shows what the browser is actually receiving.
+    "pen" + a pressure that changes = real pressure works.
+    "mouse" + pressure stuck at 0.50 (or 0.00) = the tablet
+    driver is NOT sending pen data to the browser.
+*/
+
+function updatePenStatus(event) {
+
+    if (event.pointerType === "pen") {
+
+        penStatus.textContent =
+            "Pen detected \u00b7 pressure " +
+            event.pressure.toFixed(2);
+
+    } else {
+
+        penStatus.textContent =
+            "Input is arriving as \"" + event.pointerType + "\" " +
+            "(pressure " + event.pressure.toFixed(2) + "). " +
+            "The tablet driver is not sending pen pressure to the browser.";
+    }
+}
+
+
+/*
+    Real pen pressure when available. Otherwise, if the
+    fallback box is ticked, fast strokes become thin and
+    slow strokes become thick.
+*/
+
+function samplePressure(event) {
+
+    const base = pointerPressure(event);
+
+    const now = {
+        x: event.clientX,
+        y: event.clientY,
+        t: event.timeStamp
+    };
+
+    if (
+        !speedPressureBox.checked ||
+        event.pointerType === "pen"
+    ) {
+
+        lastSample = now;
+
+        return base;
+    }
+
+    let p = 0.5;
+
+    if (lastSample) {
+
+        const dt = Math.max(now.t - lastSample.t, 1);
+
+        const speed =
+            Math.hypot(now.x - lastSample.x, now.y - lastSample.y) / dt;
+
+        p = Math.max(0.15, Math.min(0.9, 0.9 - speed * 0.5));
+    }
+
+    lastSample = now;
+
+    return p;
+}
+
+
+function pointerPressure(event) {
+
+    if (event.pointerType === "pen") {
+
+        return Math.max(event.pressure, 0.01);
+    }
+
+    return event.pressure || 0.5;
+}
+
+
+/* ======================================================
+   CREATE PATH FROM STROKE
+====================================================== */
+
+/*
+    Each stroke becomes ONE filled shape.
+
+    default      round nib, thickness follows pressure
+    calligraphy  flat 45-degree nib, thickness follows direction
+    sketch       like default, drawn at 65% opacity per stroke
+    erase        black shape used inside an SVG mask
+*/
+
+const NIB_ANGLE = -45 * Math.PI / 180;
+
+const SKETCH_OPACITY = 0.65;
+
+
+function calligraphyOutline(pts, fix) {
+
+    const ux = Math.cos(NIB_ANGLE);
+    const uy = Math.sin(NIB_ANGLE);
+
+    const edge = p => [
+        [p.x + ux * p.r, p.y + uy * p.r],
+        [p.x - ux * p.r, p.y - uy * p.r]
+    ];
+
+    const pt = q => `${fix(q[0])} ${fix(q[1])}`;
+
+    if (pts.length === 1) {
+
+        const [a, b] = edge(pts[0]);
+
+        return `M ${pt(a)} L ${pt(b)} Z`;
+    }
+
+    let d = "";
+
+    for (let i = 0; i < pts.length - 1; i++) {
+
+        const [a, b] = edge(pts[i]);
+        const [c, e] = edge(pts[i + 1]);
+
+        /* Quad a-c-e-b, wound the same way every time so
+           overlapping quads merge instead of cancelling. */
+
+        let quad = [a, c, e, b];
+
+        let area = 0;
+
+        for (let k = 0; k < 4; k++) {
+
+            const p = quad[k];
+            const q = quad[(k + 1) % 4];
+
+            area += p[0] * q[1] - q[0] * p[1];
+        }
+
+        if (area < 0) quad = [a, b, e, c];
+
+        d += `M ${pt(quad[0])} L ${pt(quad[1])} L ${pt(quad[2])} L ${pt(quad[3])} Z `;
+    }
+
+    return d.trim();
+}
+
+
+function createPath(stroke) {
+
+    if (stroke.length < 2) {
+
+        return null;
+    }
+
+
+    const fix = v => +v.toFixed(2);
+
+    const size = stroke.size || 7;
+
+    const isErase = stroke.tool === "erase";
+
+    const pts = [];
+
+    let smoothed = null;
+
+
+    for (const p of stroke) {
+
+        smoothed =
+            smoothed === null
+            ? p.pressure
+            : smoothed + (p.pressure - smoothed) * PRESSURE_SMOOTHING;
+
+
+        /* The eraser ignores pressure and is twice the brush size. */
+
+        const width =
+            isErase
+            ? size * 2
+            : size *
+              (
+                  MIN_WIDTH +
+                  Math.pow(smoothed, PRESSURE_CURVE) * PRESSURE_RANGE
+              ) /
+              (MIN_WIDTH + PRESSURE_RANGE);
+
+
+        const radius = width / 2;
+
+
+        const last = pts[pts.length - 1];
+
+        if (
+            last &&
+            Math.hypot(p.x - last.x, p.y - last.y) < MIN_POINT_DISTANCE
+        ) {
+
+            continue;
+        }
+
+        pts.push({ x: p.x, y: p.y, r: radius });
+    }
+
+
+    /* Always keep the true end of the stroke. */
+
+    const end = stroke[stroke.length - 1];
+
+    const lastPt = pts[pts.length - 1];
+
+    if (lastPt.x !== end.x || lastPt.y !== end.y) {
+
+        pts.push({ x: end.x, y: end.y, r: lastPt.r });
+    }
+
+
+    let d;
+
+    if (stroke.tool === "calligraphy") {
+
+        d = calligraphyOutline(pts, fix);
+
+    } else if (pts.length === 1) {
+
+        /* Tiny tap: a dot. */
+
+        const { x, y, r } = pts[0];
+
+        d =
+            `M ${fix(x - r)} ${fix(y)} ` +
+            `A ${fix(r)} ${fix(r)} 0 1 0 ${fix(x + r)} ${fix(y)} ` +
+            `A ${fix(r)} ${fix(r)} 0 1 0 ${fix(x - r)} ${fix(y)} Z`;
+
+    } else {
+
+        const n = pts.length;
+
+        const left = [];
+        const right = [];
+
+        for (let i = 0; i < n; i++) {
+
+            const a = pts[Math.max(0, i - 1)];
+            const b = pts[Math.min(n - 1, i + 1)];
+
+            let tx = b.x - a.x;
+            let ty = b.y - a.y;
+
+            const len = Math.hypot(tx, ty) || 1;
+
+            tx /= len;
+            ty /= len;
+
+            const nx = -ty;
+            const ny = tx;
+
+            const p = pts[i];
+
+            left.push([p.x + nx * p.r, p.y + ny * p.r]);
+            right.push([p.x - nx * p.r, p.y - ny * p.r]);
+        }
+
+
+        const pt = q => `${fix(q[0])} ${fix(q[1])}`;
+
+        const rEnd = fix(pts[n - 1].r);
+        const rStart = fix(pts[0].r);
+
+        d = `M ${pt(left[0])}`;
+
+        for (let i = 1; i < n; i++) {
+
+            d += ` L ${pt(left[i])}`;
+        }
+
+        d += ` A ${rEnd} ${rEnd} 0 0 0 ${pt(right[n - 1])}`;
+
+        for (let i = n - 2; i >= 0; i--) {
+
+            d += ` L ${pt(right[i])}`;
+        }
+
+        d += ` A ${rStart} ${rStart} 0 0 0 ${pt(left[0])} Z`;
+    }
+
+
+    const path =
+        document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "path"
+        );
+
+    path.setAttribute("d", d);
+
+    path.setAttribute("fill", stroke.color || "black");
+
+
+    if (stroke.tool === "calligraphy") {
+
+        /* Hairline so a stroke parallel to the nib never vanishes. */
+
+        path.setAttribute("stroke", stroke.color || "black");
+
+        path.setAttribute("stroke-width", "0.8");
+
+        path.setAttribute("stroke-linejoin", "round");
+
+    } else {
+
+        path.setAttribute("stroke", "none");
+    }
+
+
+    if (stroke.tool === "sketch") {
+
+        path.setAttribute("opacity", SKETCH_OPACITY);
+    }
+
+    return path;
+}
+
+
+/* ======================================================
+   LAYERS (pen strokes + eraser masks)
+====================================================== */
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+let maskSerial = 0;
+
+
+/*
+    Draws strokes in order. A run of eraser strokes becomes an
+    SVG mask applied to everything drawn before it, so erasing
+    stays a real cut-out in the exported SVG too.
+*/
+
+function buildLayers(list, parent, getElement) {
+
+    const defs = document.createElementNS(SVG_NS, "defs");
+
+    let nodes = [];
+
+    let i = 0;
+
+    while (i < list.length) {
+
+        if (list[i].tool !== "erase") {
+
+            const el = getElement(list[i]);
+
+            if (el) nodes.push(el);
+
+            i++;
+
+            continue;
+        }
+
+
+        const run = [];
+
+        while (i < list.length && list[i].tool === "erase") {
+
+            const el = getElement(list[i]);
+
+            if (el) run.push(el);
+
+            i++;
+        }
+
+
+        if (run.length === 0 || nodes.length === 0) continue;
+
+
+        const id = `erase-mask-${maskSerial++}`;
+
+        const mask = document.createElementNS(SVG_NS, "mask");
+
+        mask.setAttribute("id", id);
+        mask.setAttribute("maskUnits", "userSpaceOnUse");
+        mask.setAttribute("x", "-10000");
+        mask.setAttribute("y", "-10000");
+        mask.setAttribute("width", "20000");
+        mask.setAttribute("height", "20000");
+
+        const white = document.createElementNS(SVG_NS, "rect");
+
+        white.setAttribute("x", "-10000");
+        white.setAttribute("y", "-10000");
+        white.setAttribute("width", "20000");
+        white.setAttribute("height", "20000");
+        white.setAttribute("fill", "white");
+
+        mask.appendChild(white);
+
+        run.forEach(el => mask.appendChild(el));
+
+        defs.appendChild(mask);
+
+
+        const group = document.createElementNS(SVG_NS, "g");
+
+        group.setAttribute("mask", `url(#${id})`);
+
+        nodes.forEach(n => group.appendChild(n));
+
+        nodes = [group];
+    }
+
+
+    if (defs.firstChild) parent.appendChild(defs);
+
+    nodes.forEach(n => parent.appendChild(n));
+}
+
+
+/* ======================================================
+   REDRAW
+====================================================== */
+
+/*
+    Finished strokes keep their rendered element; only a
+    stroke flagged _dirty (the one being drawn) is rebuilt.
+*/
+
+function redraw() {
+
+    while (
+        drawingCanvas.firstChild
+    ) {
+
+        drawingCanvas.removeChild(
+            drawingCanvas.firstChild
+        );
+    }
+
+
+    buildLayers(
+        strokes,
+        drawingCanvas,
+        stroke => {
+
+            if (
+                stroke._el === undefined ||
+                stroke._dirty
+            ) {
+
+                stroke._el =
+                    createPath(stroke);
+
+                stroke._dirty = false;
+            }
+
+            return stroke._el;
+        }
+    );
+}
+
+
+/* ======================================================
+   POINTER DOWN
+====================================================== */
+
+drawingCanvas.addEventListener(
+    "pointerdown",
+    event => {
+
+        drawing = true;
+
+        lastSample = null;
+
+
+        try {
+
+            drawingCanvas.setPointerCapture(
+                event.pointerId
+            );
+
+        } catch (error) {}
+
+
+        const point =
+            getSVGPoint(event);
+
+
+        currentStroke = [
+
+            {
+                x: point.x,
+
+                y: point.y,
+
+                pressure:
+                    samplePressure(event),
+
+                t: event.timeStamp
+            }
+
+        ];
+
+
+        /* Colour is fixed per stroke at the moment it starts. */
+
+        currentStroke.tool =
+            currentTool === "erase"
+            ? "erase"
+            : brushStyle;
+
+
+        currentStroke.color =
+            currentTool === "erase"
+            ? "#000000"
+            : currentColor;
+
+
+        currentStroke.size = brushSize;
+
+
+        /* Initial contact time. Every point also carries its own
+           timestamp (t), and tUp is stamped when the pen lifts. */
+
+        currentStroke.tDown = event.timeStamp;
+
+
+        strokes.push(
+            currentStroke
+        );
+
+
+        updateNameBox();
+    }
+);
+
+
+drawingCanvas.addEventListener("pointermove", updatePenStatus);
+
+drawingCanvas.addEventListener("pointerdown", updatePenStatus);
+
+
+/* ======================================================
+   POINTER MOVE
+====================================================== */
+
+drawingCanvas.addEventListener(
+    "pointermove",
+    event => {
+
+        if (!drawing) {
+
+            return;
+        }
+
+
+        /*
+            Tablets report many samples between frames.
+            Using all of them keeps pressure curves smooth.
+        */
+
+        const coalesced =
+            event.getCoalescedEvents
+            ? event.getCoalescedEvents()
+            : [];
+
+        const samples =
+            coalesced.length
+            ? coalesced
+            : [event];
+
+
+        for (const sample of samples) {
+
+            const point =
+                getSVGPoint(sample);
+
+            currentStroke.push({
+
+                x: point.x,
+
+                y: point.y,
+
+                pressure:
+                    samplePressure(sample),
+
+                t: sample.timeStamp
+
+            });
+        }
+
+
+        currentStroke._dirty = true;
+
+        redraw();
+    }
+);
+
+
+/* ======================================================
+   POINTER UP
+====================================================== */
+
+function stopDrawing(event) {
+
+    if (!drawing) {
+
+        return;
+    }
+
+
+    drawing = false;
+
+
+    /* No-contact: the moment the pen lifted. */
+
+    if (currentStroke) {
+
+        currentStroke.tUp = event.timeStamp;
+    }
+
+
+    try {
+
+        drawingCanvas.releasePointerCapture(
+            event.pointerId
+        );
+
+    } catch (error) {}
+
+
+    redraw();
+}
+
+
+drawingCanvas.addEventListener(
+    "pointerup",
+    stopDrawing
+);
+
+
+drawingCanvas.addEventListener(
+    "pointercancel",
+    stopDrawing
+);
+
+
+/* ======================================================
+   ERASE
+====================================================== */
+
+eraseButton.addEventListener(
+    "click",
+    () => {
+
+        strokes = [];
+
+        currentStroke = null;
+
+        redraw();
+
+        updateNameBox();
+    }
+);
+
+
+/* ======================================================
+   FIND DRAWING BOUNDS
+====================================================== */
+
+function getDrawingBounds() {
+
+    let minX = Infinity;
+    let minY = Infinity;
+
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+
+    for (
+        const stroke of strokes
+    ) {
+
+        /* Eraser strokes don't add ink. */
+
+        if (stroke.tool === "erase") {
+
+            continue;
+        }
+
+
+        const half = (stroke.size || 7) / 2;
+
+        for (
+            const point of stroke
+        ) {
+
+            minX = Math.min(minX, point.x - half);
+            minY = Math.min(minY, point.y - half);
+
+            maxX = Math.max(maxX, point.x + half);
+            maxY = Math.max(maxY, point.y + half);
+        }
+    }
+
+
+    if (minX === Infinity) {
+
+        return null;
+    }
+
+
+    return {
+
+        minX,
+
+        minY,
+
+        maxX,
+
+        maxY,
+
+        width:
+            maxX - minX,
+
+        height:
+            maxY - minY
+    };
+}
+
+
+/* ======================================================
+   CREATE STANDALONE SVG
+====================================================== */
+
+function createExportSVG() {
+
+    const bounds =
+        getDrawingBounds();
+
+
+    if (!bounds) {
+
+        return null;
+    }
+
+
+    const padding = 5;
+
+
+    const minX =
+        bounds.minX - padding;
+
+
+    const minY =
+        bounds.minY - padding;
+
+
+    const width =
+        bounds.width +
+        padding * 2;
+
+
+    const height =
+        bounds.height +
+        padding * 2;
+
+
+    const svg =
+        document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "svg"
+        );
+
+
+    svg.setAttribute(
+        "xmlns",
+        "http://www.w3.org/2000/svg"
+    );
+
+
+    svg.setAttribute(
+        "viewBox",
+        `${minX} ${minY} ${width} ${height}`
+    );
+
+
+    svg.setAttribute(
+        "width",
+        width
+    );
+
+
+    svg.setAttribute(
+        "height",
+        height
+    );
+
+
+    buildLayers(
+        strokes,
+        svg,
+        createPath
+    );
+
+
+    return svg;
+}
+
+
+/* ======================================================
+   SVG → STRING
+====================================================== */
+
+function svgToString(svg) {
+
+    return new XMLSerializer()
+        .serializeToString(svg);
+}
+
+
+/* ======================================================
+   SVG → DATA URL
+====================================================== */
+
+function svgToDataURL(svgString) {
+
+    return (
+        "data:image/svg+xml;charset=utf-8," +
+        encodeURIComponent(svgString)
+    );
+}
+
+
+/* ======================================================
+   RANDOM X POSITION
+====================================================== */
+
+function getRandomX() {
+
+    const maxX =
+        Math.max(
+            SPAWN_MARGIN,
+
+            window.innerWidth
+            -
+            OBJECT_SIZE
+            -
+            SPAWN_MARGIN
+        );
+
+
+    return (
+        SPAWN_MARGIN
+        +
+        Math.random()
+        *
+        (
+            maxX
+            -
+            SPAWN_MARGIN
+        )
+    );
+}
+
+
+/* ======================================================
+   GET BAG RECTANGLE
+====================================================== */
+
+function getBagRect() {
+
+    return bag.getBoundingClientRect();
+}
+
+
+/* ======================================================
+   RECTANGLE COLLISION
+====================================================== */
+
+function rectanglesOverlap(
+    a,
+    b
+) {
+
+    return (
+
+        a.left < b.right &&
+
+        a.right > b.left &&
+
+        a.top < b.bottom &&
+
+        a.bottom > b.top
+
+    );
+}
+
+
+/* ======================================================
+   CHECK IF OBJECT IS OVER BAG
+====================================================== */
+
+function isOverBag(object) {
+
+    const objectRect =
+        object.getBoundingClientRect();
+
+
+    const bagRect =
+        getBagRect();
+
+
+    return rectanglesOverlap(
+        objectRect,
+        bagRect
+    );
+}
+
+
+/* ======================================================
+   BAG HOVER
+====================================================== */
+
+function setBagHover(active) {
+
+    if (active) {
+
+        bag.classList.add(
+            "bag-hover"
+        );
+
+    } else {
+
+        bag.classList.remove(
+            "bag-hover"
+        );
+    }
+}
+
+
+/* ======================================================
+   BAG CATCH ANIMATION
+====================================================== */
+
+function bagCatchAnimation() {
+
+    bag.classList.remove(
+        "bag-catch"
+    );
+
+
+    /*
+        Force reflow so the animation
+        can restart every time.
+    */
+
+    void bag.offsetWidth;
+
+
+    bag.classList.add(
+        "bag-catch"
+    );
+}
+
+
+/* ======================================================
+   CREATE FALLING OBJECT
+====================================================== */
+
+function createFallingObject(
+    svgString,
+    fileName
+) {
+
+    const object =
+        document.createElement(
+            "div"
+        );
+
+
+    object.className =
+        "falling-object";
+
+
+    const image =
+        document.createElement(
+            "img"
+        );
+
+
+    image.src =
+        svgToDataURL(
+            svgString
+        );
+
+
+    image.draggable =
+        false;
+
+
+    object.appendChild(
+        image
+    );
+
+
+    /*
+        The file name rides along with the falling drawing.
+    */
+
+    if (fileName) {
+
+        const label =
+            document.createElement("div");
+
+        label.className =
+            "falling-label";
+
+        label.textContent =
+            fileName;
+
+        object.appendChild(
+            label
+        );
+    }
+
+
+    fallingLayer.appendChild(
+        object
+    );
+
+
+    /* --------------------------------------------------
+       INITIAL POSITION
+    -------------------------------------------------- */
+
+    let x =
+        getRandomX();
+
+
+    /*
+        Start somewhere above the viewport.
+    */
+
+    let y =
+        -OBJECT_SIZE
+        -
+        Math.random() * 200;
+
+
+    let velocityY = 0;
+
+
+    let lastTime =
+        performance.now();
+
+
+    let settled = false;
+
+
+    let dragging = false;
+
+
+    let dragOffsetX = 0;
+
+    let dragOffsetY = 0;
+
+
+    /*
+        Current target where physics wants
+        the object to settle.
+    */
+
+    let targetY =
+        window.innerHeight
+        -
+        OBJECT_SIZE;
+
+
+    /* --------------------------------------------------
+       POSITION
+    -------------------------------------------------- */
+
+    function updatePosition() {
+
+        object.style.transform =
+            `translate(${x}px, ${y}px)`;
+    }
+
+
+    updatePosition();
+
+
+    /* ==================================================
+       PHYSICS
+    ================================================== */
+
+    function animate(currentTime) {
+
+        if (
+            settled ||
+            dragging
+        ) {
+
+            lastTime =
+                currentTime;
+
+            if (!settled) {
+
+                requestAnimationFrame(
+                    animate
+                );
+            }
+
+            return;
+        }
+
+
+        const delta =
+            Math.min(
+                (
+                    currentTime
+                    -
+                    lastTime
+                )
+                /
+                1000,
+
+                MAX_DELTA
+            );
+
+
+        lastTime =
+            currentTime;
+
+
+        /*
+            Gravity.
+        */
+
+        velocityY +=
+            GRAVITY *
+            delta;
+
+
+        y +=
+            velocityY *
+            delta;
+
+
+        /*
+            Check bag collision.
+
+            If the falling object happens to
+            land directly on the bag, we don't
+            automatically collect it.
+
+            The user still has to drag it into
+            the bag.
+
+            This keeps the interaction intentional.
+        */
+
+
+        /*
+            Ground collision.
+
+            For now, objects settle at the bottom.
+        */
+
+        targetY =
+            window.innerHeight
+            -
+            OBJECT_SIZE;
+
+
+        if (
+            y >= targetY
+        ) {
+
+            y =
+                targetY;
+
+            velocityY =
+                0;
+
+            settled =
+                true;
+
+
+            restingObjects.push({
+                object,
+                x,
+                y
+            });
+        }
+
+
+        updatePosition();
+
+
+        if (!settled) {
+
+            requestAnimationFrame(
+                animate
+            );
+        }
+    }
+
+
+    requestAnimationFrame(
+        animate
+    );
+
+
+    /* ==================================================
+       DRAGGING
+    ================================================== */
+
+    object.addEventListener(
+        "pointerdown",
+        event => {
+
+            /*
+                Only primary pointer.
+            */
+
+            if (
+                event.button !== 0
+            ) {
+
+                return;
+            }
+
+
+            event.preventDefault();
+
+
+            dragging =
+                true;
+
+
+            settled =
+                false;
+
+
+            object.classList.add(
+                "dragging"
+            );
+
+
+            /*
+                Convert the current object position
+                into a mouse-relative drag offset.
+            */
+
+            const rect =
+                object.getBoundingClientRect();
+
+
+            dragOffsetX =
+                event.clientX
+                -
+                rect.left;
+
+
+            dragOffsetY =
+                event.clientY
+                -
+                rect.top;
+
+
+            object.setPointerCapture(
+                event.pointerId
+            );
+
+
+            /*
+                Start listening for drag movement.
+            */
+
+            lastTime =
+                performance.now();
+        }
+    );
+
+
+    object.addEventListener(
+        "pointermove",
+        event => {
+
+            if (!dragging) {
+
+                return;
+            }
+
+
+            x =
+                event.clientX
+                -
+                dragOffsetX;
+
+
+            y =
+                event.clientY
+                -
+                dragOffsetY;
+
+
+            /*
+                Keep the object inside the viewport.
+            */
+
+            x =
+                Math.max(
+                    0,
+
+                    Math.min(
+                        x,
+
+                        window.innerWidth
+                        -
+                        OBJECT_SIZE
+                    )
+                );
+
+
+            y =
+                Math.max(
+                    0,
+
+                    Math.min(
+                        y,
+
+                        window.innerHeight
+                        -
+                        OBJECT_SIZE
+                    )
+                );
+
+
+            updatePosition();
+
+
+            /*
+                Is the object currently
+                hovering over the bag?
+            */
+
+            setBagHover(
+                isOverBag(object)
+            );
+        }
+    );
+
+
+    object.addEventListener(
+        "pointerup",
+        event => {
+
+            if (!dragging) {
+
+                return;
+            }
+
+
+            dragging =
+                false;
+
+
+            object.classList.remove(
+                "dragging"
+            );
+
+
+            try {
+
+                object.releasePointerCapture(
+                    event.pointerId
+                );
+
+            } catch (error) {}
+
+
+            const insideBag =
+                isOverBag(object);
+
+
+            setBagHover(
+                false
+            );
+
+
+            if (insideBag) {
+
+                collectObject(
+                    object,
+                    svgString,
+                    fileName
+                );
+
+                return;
+            }
+
+
+            /*
+                The object wasn't dropped into
+                the bag.
+
+                Let it fall again from its
+                current position.
+            */
+
+            settled =
+                false;
+
+
+            velocityY =
+                0;
+
+
+            lastTime =
+                performance.now();
+
+
+            requestAnimationFrame(
+                animate
+            );
+        }
+    );
+
+
+    object.addEventListener(
+        "pointercancel",
+        () => {
+
+            dragging =
+                false;
+
+            object.classList.remove(
+                "dragging"
+            );
+
+            setBagHover(
+                false
+            );
+
+            settled =
+                false;
+
+            velocityY =
+                0;
+
+            lastTime =
+                performance.now();
+
+            requestAnimationFrame(
+                animate
+            );
+        }
+    );
+}
+
+
+/* ======================================================
+   COLLECT OBJECT INTO BAG
+====================================================== */
+
+function collectObject(
+    object,
+    svgString,
+    fileName
+) {
+
+    /*
+        Store the actual SVG source.
+    */
+
+    collectedSVGs.push(
+        svgString
+    );
+
+
+    collectedNames.push(
+        fileName || ""
+    );
+
+
+    /*
+        Update counter.
+    */
+
+    bagCounter.textContent =
+        collectedSVGs.length;
+
+
+    /*
+        Bag reacts.
+    */
+
+    bagCatchAnimation();
+
+
+    /*
+        Remove object from screen.
+    */
+
+    object.remove();
+
+
+    /*
+        Remove it from restingObjects.
+    */
+
+    const index =
+        restingObjects.findIndex(
+            item =>
+                item.object === object
+        );
+
+
+    if (index !== -1) {
+
+        restingObjects.splice(
+            index,
+            1
+        );
+    }
+}
+
+
+/* ======================================================
+   FILE NAME HELPERS
+====================================================== */
+
+const nameBox = document.getElementById("nameBox");
+
+const fileNameInput = document.getElementById("fileNameInput");
+
+
+/*
+    The name box fades in as soon as something is drawn.
+*/
+
+function updateNameBox() {
+
+    nameBox.classList.toggle(
+        "show",
+        strokes.some(
+            stroke => stroke.tool !== "erase"
+        )
+    );
+}
+
+
+/*
+    Strip characters Windows doesn't allow in file names.
+*/
+
+function cleanFileName(raw) {
+
+    return raw
+        .replace(/[\\/:*?"<>|\x00-\x1f]/g, "")
+        .replace(/\.svg$/i, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 80)
+        .replace(/[. ]+$/, "");
+}
+
+
+/* Enter in the name box = Done. */
+
+fileNameInput.addEventListener(
+    "keydown",
+    event => {
+
+        if (event.key === "Enter") {
+
+            event.preventDefault();
+
+            doneButton.click();
+        }
+    }
+);
+
+
+/* ======================================================
+   DONE BUTTON
+====================================================== */
+
+doneButton.addEventListener(
+    "click",
+    () => {
+
+        /*
+            Don't create anything if
+            nothing was drawn.
+        */
+
+        if (
+            strokes.length === 0
+        ) {
+
+            return;
+        }
+
+
+        const svg =
+            createExportSVG();
+
+
+        if (!svg) {
+
+            return;
+        }
+
+
+        const svgString =
+            svgToString(svg);
+
+
+        const fileName =
+            cleanFileName(
+                fileNameInput.value
+            );
+
+
+        createFallingObject(
+            svgString,
+            fileName
+        );
+
+
+        /*
+            Clear drawing canvas and name box so the
+            next drawing starts fresh.
+        */
+
+        strokes = [];
+
+        currentStroke = null;
+
+        fileNameInput.value = "";
+
+        redraw();
+
+        updateNameBox();
+    }
+);
+
+
+/* ======================================================
+   BAG CLICK
+====================================================== */
+
+bag.addEventListener(
+    "click",
+    async () => {
+
+        /*
+            Nothing collected yet.
+        */
+
+        if (
+            collectedSVGs.length === 0
+        ) {
+
+            alert(
+                "The bag is empty."
+            );
+
+            return;
+        }
+
+
+        /*
+            Ask the user before creating
+            the ZIP.
+        */
+
+        const shouldDownload =
+            confirm(
+
+                `You have ${collectedSVGs.length} SVG ` +
+                `item${collectedSVGs.length === 1 ? "" : "s"} ` +
+                `in the bag.\n\n` +
+
+                `Download them as a ZIP file?`
+
+            );
+
+
+        if (!shouldDownload) {
+
+            return;
+        }
+
+
+        /*
+            Create ZIP.
+        */
+
+        const zip =
+            new JSZip();
+
+
+        const usedNames =
+            new Set();
+
+
+        /*
+            Add every SVG individually.
+        */
+
+        collectedSVGs.forEach(
+            (
+                svgString,
+                index
+            ) => {
+
+                const number =
+                    String(
+                        index + 1
+                    )
+                    .padStart(
+                        3,
+                        "0"
+                    );
+
+
+                const base =
+                    collectedNames[index]
+                    || `drawing-${number}`;
+
+
+                let finalName = base;
+
+                let copy = 2;
+
+                while (
+                    usedNames.has(
+                        finalName.toLowerCase()
+                    )
+                ) {
+
+                    finalName =
+                        `${base}-${copy++}`;
+                }
+
+
+                usedNames.add(
+                    finalName.toLowerCase()
+                );
+
+
+                zip.file(
+                    `${finalName}.svg`,
+                    svgString
+                );
+            }
+        );
+
+
+        /*
+            Generate ZIP blob.
+        */
+
+        const blob =
+            await zip.generateAsync({
+                type: "blob"
+            });
+
+
+        /*
+            Create temporary download URL.
+        */
+
+        const url =
+            URL.createObjectURL(
+                blob
+            );
+
+
+        const link =
+            document.createElement(
+                "a"
+            );
+
+
+        link.href =
+            url;
+
+
+        link.download =
+            "my-drawings.zip";
+
+
+        document.body.appendChild(
+            link
+        );
+
+
+        link.click();
+
+
+        link.remove();
+
+
+        /*
+            Clean up temporary URL.
+        */
+
+        setTimeout(
+            () => {
+
+                URL.revokeObjectURL(
+                    url
+                );
+
+            },
+
+            1000
+        );
+    }
+);
+
+
+/* ======================================================
+   WINDOW RESIZE
+====================================================== */
+
+window.addEventListener(
+    "resize",
+    () => {
+
+        /*
+            Keep the bag positioned correctly
+            through CSS.
+
+            Falling objects will continue using
+            their current positions.
+        */
+    }
+);
+
+/* ======================================================
+   COLOR WHEEL
+   Hue ring + saturation/value triangle.
+   The chosen colour is applied to every new stroke.
+====================================================== */
+
+let currentColor = "#000000";
+
+(function () {
+
+    const SIZE = 240;
+    const CX = SIZE / 2, CY = SIZE / 2;
+    const R_OUT = 112, R_IN = 86;
+    const TRI_R = R_IN - 6;
+
+    const canvas = document.getElementById("wheelCanvas");
+    const swatch = document.getElementById("colorSwatch");
+    const hexLabel = document.getElementById("colorHex");
+
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+
+    canvas.width = canvas.height = Math.round(SIZE * dpr);
+    canvas.style.width = canvas.style.height = SIZE + "px";
+
+    const ctx = canvas.getContext("2d");
+
+    const hsv = { h: 0, s: 0, v: 0 };
+
+
+    function hsvToRgb(h, s, v) {
+
+        const f = n => {
+            const k = (n + h / 60) % 6;
+            return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+        };
+
+        return [f(5) * 255, f(3) * 255, f(1) * 255];
+    }
+
+    const toHex = rgb =>
+        "#" + rgb.map(c =>
+            Math.round(c).toString(16).padStart(2, "0")
+        ).join("");
+
+
+    function makeLayer() {
+
+        const c = document.createElement("canvas");
+
+        c.width = c.height = canvas.width;
+
+        return c;
+    }
+
+
+    /* ---- hue ring (drawn once) ---- */
+
+    const ringLayer = makeLayer();
+
+    (function drawRing() {
+
+        const c = ringLayer.getContext("2d");
+
+        const img = c.createImageData(ringLayer.width, ringLayer.height);
+
+        for (let py = 0; py < ringLayer.height; py++) {
+
+            for (let px = 0; px < ringLayer.width; px++) {
+
+                const x = (px + 0.5) / dpr - CX;
+                const y = (py + 0.5) / dpr - CY;
+
+                const dist = Math.hypot(x, y);
+
+                const alpha =
+                    Math.max(0, Math.min(1, dist - R_IN + 0.5)) *
+                    Math.max(0, Math.min(1, R_OUT - dist + 0.5));
+
+                if (alpha <= 0) continue;
+
+                const hue = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+
+                const rgb = hsvToRgb(hue, 1, 1);
+
+                const i = (py * ringLayer.width + px) * 4;
+
+                img.data[i] = rgb[0];
+                img.data[i + 1] = rgb[1];
+                img.data[i + 2] = rgb[2];
+                img.data[i + 3] = alpha * 255;
+            }
+        }
+
+        c.putImageData(img, 0, 0);
+    })();
+
+
+    /* ---- triangle ---- */
+
+    const triLayer = makeLayer();
+
+    function vertices() {
+
+        const t = hsv.h * Math.PI / 180;
+
+        const at = k => ({
+            x: CX + TRI_R * Math.cos(t + k * 2 * Math.PI / 3),
+            y: CY + TRI_R * Math.sin(t + k * 2 * Math.PI / 3)
+        });
+
+        return { hue: at(0), white: at(1), black: at(2) };
+    }
+
+
+    function bary(px, py, A, B, C) {
+
+        const d = (B.y - C.y) * (A.x - C.x) + (C.x - B.x) * (A.y - C.y);
+
+        const a = ((B.y - C.y) * (px - C.x) + (C.x - B.x) * (py - C.y)) / d;
+        const b = ((C.y - A.y) * (px - C.x) + (A.x - C.x) * (py - C.y)) / d;
+
+        return [a, b, 1 - a - b];
+    }
+
+
+    function drawTriangle() {
+
+        const c = triLayer.getContext("2d");
+
+        const img = c.createImageData(triLayer.width, triLayer.height);
+
+        const V = vertices();
+
+        const pure = hsvToRgb(hsv.h, 1, 1);
+
+        const altitude = 1.5 * TRI_R;
+
+        for (let py = 0; py < triLayer.height; py++) {
+
+            for (let px = 0; px < triLayer.width; px++) {
+
+                const x = (px + 0.5) / dpr;
+                const y = (py + 0.5) / dpr;
+
+                const [a, b, k] = bary(x, y, V.hue, V.white, V.black);
+
+                const edge = Math.min(a, b, k) * altitude;
+
+                if (edge < -1) continue;
+
+                const alpha = Math.max(0, Math.min(1, edge + 0.5));
+
+                const ca = Math.max(0, a), cb = Math.max(0, b), cc = Math.max(0, k);
+
+                const s = ca + cb + cc;
+
+                const i = (py * triLayer.width + px) * 4;
+
+                for (let ch = 0; ch < 3; ch++) {
+
+                    img.data[i + ch] =
+                        (ca * pure[ch] + cb * 255) / s;
+                }
+
+                img.data[i + 3] = alpha * 255;
+            }
+        }
+
+        c.putImageData(img, 0, 0);
+    }
+
+
+    function marker(x, y, r, fill) {
+
+        ctx.beginPath();
+
+        ctx.arc(x * dpr, y * dpr, r * dpr, 0, Math.PI * 2);
+
+        ctx.fillStyle = fill;
+
+        ctx.fill();
+
+        ctx.lineWidth = 2 * dpr;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+
+        ctx.lineWidth = 1 * dpr;
+        ctx.strokeStyle = "#000";
+
+        ctx.beginPath();
+        ctx.arc(x * dpr, y * dpr, (r + 1.5) * dpr, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+
+
+    function render() {
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        ctx.drawImage(ringLayer, 0, 0);
+        ctx.drawImage(triLayer, 0, 0);
+
+        const t = hsv.h * Math.PI / 180;
+
+        const mid = (R_IN + R_OUT) / 2;
+
+        marker(
+            CX + mid * Math.cos(t),
+            CY + mid * Math.sin(t),
+            6,
+            toHex(hsvToRgb(hsv.h, 1, 1))
+        );
+
+        const V = vertices();
+
+        const a = hsv.s * hsv.v;
+        const b = hsv.v * (1 - hsv.s);
+        const k = 1 - hsv.v;
+
+        marker(
+            a * V.hue.x + b * V.white.x + k * V.black.x,
+            a * V.hue.y + b * V.white.y + k * V.black.y,
+            5,
+            currentColor
+        );
+    }
+
+
+    function commit(hueChanged) {
+
+        currentColor = toHex(hsvToRgb(hsv.h, hsv.s, hsv.v));
+
+        swatch.style.background = currentColor;
+
+        hexLabel.textContent = currentColor;
+
+        if (hueChanged) drawTriangle();
+
+        render();
+    }
+
+
+    /* ---- interaction ---- */
+
+    let mode = null;
+
+    function local(e) {
+
+        const r = canvas.getBoundingClientRect();
+
+        return [
+            (e.clientX - r.left) * SIZE / r.width,
+            (e.clientY - r.top) * SIZE / r.height
+        ];
+    }
+
+
+    function apply(e) {
+
+        const [x, y] = local(e);
+
+        if (mode === "ring") {
+
+            hsv.h = (Math.atan2(y - CY, x - CX) * 180 / Math.PI + 360) % 360;
+
+            commit(true);
+
+            return;
+        }
+
+        const V = vertices();
+
+        let [a, b, k] = bary(x, y, V.hue, V.white, V.black);
+
+        a = Math.max(0, a); b = Math.max(0, b); k = Math.max(0, k);
+
+        const s = a + b + k || 1;
+
+        a /= s; b /= s;
+
+        hsv.v = a + b;
+
+        if (hsv.v > 0.0001) hsv.s = a / hsv.v;
+
+        commit(false);
+    }
+
+
+    canvas.addEventListener("pointerdown", e => {
+
+        const [x, y] = local(e);
+
+        const dist = Math.hypot(x - CX, y - CY);
+
+        const V = vertices();
+
+        const [a, b, k] = bary(x, y, V.hue, V.white, V.black);
+
+        if (dist >= R_IN - 2 && dist <= R_OUT + 4) {
+
+            mode = "ring";
+
+        } else if (Math.min(a, b, k) > -0.04) {
+
+            mode = "sv";
+
+        } else {
+
+            return;
+        }
+
+        canvas.setPointerCapture(e.pointerId);
+
+        apply(e);
+    });
+
+    canvas.addEventListener("pointermove", e => {
+
+        if (mode) apply(e);
+    });
+
+    const end = () => { mode = null; };
+
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
+
+    drawTriangle();
+    commit(false);
+
+})();
+
+
+/* ======================================================
+   TOOLS: brush size, brush style, eraser (E key)
+====================================================== */
+
+let currentTool = "pen";      // "pen" or "erase"
+
+let brushStyle = "default";   // "default" | "calligraphy" | "sketch"
+
+let brushSize = 7;            // width at full pressure, in px
+
+
+(function () {
+
+    const slider = document.getElementById("sizeSlider");
+    const sizeMax = document.getElementById("sizeMax");
+    const sizeValue = document.getElementById("sizeValue");
+    const modeStatus = document.getElementById("modeStatus");
+    const styleButtons = document.querySelectorAll(".style-btn");
+
+
+    function setSize(v) {
+
+        brushSize = v;
+
+        sizeValue.textContent = v;
+    }
+
+    slider.addEventListener("input", () => setSize(+slider.value));
+
+
+    /* The number box sets the slider's maximum. */
+
+    function applyMax() {
+
+        const m = Math.round(+sizeMax.value);
+
+        if (!(m >= 2)) return false;
+
+        const cap = Math.min(m, 500);
+
+        slider.max = cap;
+
+        if (+slider.value > cap) slider.value = cap;
+
+        setSize(+slider.value);
+
+        return true;
+    }
+
+    sizeMax.addEventListener("input", applyMax);
+
+    sizeMax.addEventListener("change", () => {
+
+        applyMax();
+
+        sizeMax.value = slider.max;
+    });
+
+
+    function refresh() {
+
+        const erasing = currentTool === "erase";
+
+        styleButtons.forEach(btn =>
+            btn.classList.toggle(
+                "active",
+                !erasing && btn.dataset.style === brushStyle
+            )
+        );
+
+        modeStatus.textContent =
+            erasing
+            ? "Mode: Eraser \u00b7 press E to go back to pen"
+            : "Mode: Pen \u00b7 press E for eraser";
+
+        modeStatus.classList.toggle("erasing", erasing);
+
+        drawingCanvas.style.cursor =
+            erasing ? "cell" : "crosshair";
+    }
+
+    styleButtons.forEach(btn =>
+        btn.addEventListener("click", () => {
+
+            brushStyle = btn.dataset.style;
+
+            currentTool = "pen";
+
+            refresh();
+
+            btn.blur();
+        })
+    );
+
+
+    /* E toggles the eraser. */
+
+    addEventListener("keydown", event => {
+
+        if (
+            event.key.toLowerCase() !== "e" ||
+            event.ctrlKey || event.metaKey || event.altKey ||
+            event.repeat
+        ) {
+
+            return;
+        }
+
+        const t = event.target;
+
+        const typing =
+            t &&
+            (
+                t.isContentEditable ||
+                t.tagName === "TEXTAREA" ||
+                (
+                    t.tagName === "INPUT" &&
+                    !["range", "checkbox", "button"].includes(t.type)
+                )
+            );
+
+        if (typing) return;
+
+        event.preventDefault();
+
+        currentTool = currentTool === "erase" ? "pen" : "erase";
+
+        refresh();
+    });
+
+    refresh();
+
+})();
+
+
+/* ======================================================
+   ANIMATE: nanobot-style SVG animation
+   ------------------------------------------------------
+   Every stroke is resampled into "pixels" (small dots, or
+   nib slices for calligraphy) in the order the pen travelled.
+   Each pixel starts displaced at a random angle, fades 0 -> 100%
+   and eases into its true position. One pixel starts every
+   PIXEL SLOT ms. When a stroke reaches NEXT STROKE % of its run,
+   the following stroke begins.
+====================================================== */
+
+(function () {
+
+    const SPACING = 1.5;          // px between pixels along a stroke
+    const MAX_PARTICLES = 8000;   // spacing widens automatically past this
+
+    const FLY_EASE = "cubic-bezier(.22,1,.36,1)";
+
+    const el = id => document.getElementById(id);
+
+    const slotInput = el("animSlot");
+    const flightInput = el("animFlight");
+    const flyInput = el("animFly");
+    const nextInput = el("animNext");
+
+    const generateBtn = el("animGenerate");
+    const replayBtn = el("animReplay");
+    const downloadBtn = el("animDownload");
+
+    const animImg = el("animImg");
+    const animHint = el("animHint");
+    const animInfo = el("animInfo");
+
+    let lastSVG = null;
+    let lastName = "drawing";
+    let previewURL = null;
+
+
+    const readNumber = (input, fallback, min, max) => {
+
+        let v = parseFloat(input.value);
+
+        if (!isFinite(v)) v = fallback;
+
+        return Math.min(max, Math.max(min, v));
+    };
+
+    const round1 = v => +v.toFixed(1);
+
+
+    /* Same thinning + pressure smoothing as the drawn outline. */
+
+    function strokePoints(stroke) {
+
+        const size = stroke.size || 7;
+
+        const pts = [];
+
+        let smoothed = null;
+
+        for (const p of stroke) {
+
+            smoothed =
+                smoothed === null
+                ? p.pressure
+                : smoothed + (p.pressure - smoothed) * PRESSURE_SMOOTHING;
+
+            const width =
+                size *
+                (
+                    MIN_WIDTH +
+                    Math.pow(smoothed, PRESSURE_CURVE) * PRESSURE_RANGE
+                ) /
+                (MIN_WIDTH + PRESSURE_RANGE);
+
+            const last = pts[pts.length - 1];
+
+            if (
+                last &&
+                Math.hypot(p.x - last.x, p.y - last.y) < MIN_POINT_DISTANCE
+            ) {
+
+                continue;
+            }
+
+            pts.push({ x: p.x, y: p.y, r: width / 2 });
+        }
+
+        const end = stroke[stroke.length - 1];
+
+        const lp = pts[pts.length - 1];
+
+        if (lp.x !== end.x || lp.y !== end.y) {
+
+            pts.push({ x: end.x, y: end.y, r: lp.r });
+        }
+
+        return pts;
+    }
+
+
+    function lengthOf(pts) {
+
+        let L = 0;
+
+        for (let i = 1; i < pts.length; i++) {
+
+            L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+        }
+
+        return L;
+    }
+
+
+    /* Evenly spaced pixels along the stroke, in drawing order. */
+
+    function resample(pts, spacing) {
+
+        const cum = [0];
+
+        for (let i = 1; i < pts.length; i++) {
+
+            cum.push(
+                cum[i - 1] +
+                Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+            );
+        }
+
+        const L = cum[cum.length - 1];
+
+        if (L === 0) return [pts[0]];
+
+        const n = Math.max(2, Math.round(L / spacing) + 1);
+
+        const out = [];
+
+        let seg = 1;
+
+        for (let k = 0; k < n; k++) {
+
+            const s = L * k / (n - 1);
+
+            while (seg < pts.length - 1 && cum[seg] < s) seg++;
+
+            const a = pts[seg - 1];
+            const b = pts[seg];
+
+            const span = cum[seg] - cum[seg - 1] || 1;
+
+            const t = Math.min(1, Math.max(0, (s - cum[seg - 1]) / span));
+
+            out.push({
+                x: a.x + (b.x - a.x) * t,
+                y: a.y + (b.y - a.y) * t,
+                r: a.r + (b.r - a.r) * t
+            });
+        }
+
+        return out;
+    }
+
+
+    function generate() {
+
+        const pen = strokes.filter(
+            s => s.tool !== "erase" && s.length >= 2
+        );
+
+        if (pen.length === 0) return null;
+
+
+        const slot = readNumber(slotInput, 10, 1, 1000);
+        const flight = readNumber(flightInput, 600, 1, 10000);
+        const fly = readNumber(flyInput, 120, 0, 1000);
+        const nextFrac = readNumber(nextInput, 80, 1, 100) / 100;
+
+
+        const traced = pen.map(stroke => strokePoints(stroke));
+
+        const totalLength = traced.reduce((sum, pts) => sum + lengthOf(pts), 0);
+
+        const spacing = Math.max(SPACING, totalLength / MAX_PARTICLES);
+
+
+        const groups = new Map();
+
+        let start = 0;
+        let total = 0;
+        let count = 0;
+
+
+        pen.forEach((stroke, index) => {
+
+            const samples = resample(traced[index], spacing);
+
+            const calligraphy = stroke.tool === "calligraphy";
+
+            const color = stroke.color || "black";
+
+
+            const g = document.createElementNS(SVG_NS, "g");
+
+            if (calligraphy) {
+
+                g.setAttribute("fill", "none");
+                g.setAttribute("stroke", color);
+                g.setAttribute("stroke-width", round1(spacing * 1.3));
+
+            } else {
+
+                g.setAttribute("fill", color);
+            }
+
+            /* Group opacity keeps sketch strokes at 65% as a whole. */
+
+            if (stroke.tool === "sketch") {
+
+                g.setAttribute("opacity", SKETCH_OPACITY);
+            }
+
+
+            const ux = Math.cos(NIB_ANGLE);
+            const uy = Math.sin(NIB_ANGLE);
+
+            samples.forEach((p, i) => {
+
+                let node;
+
+                if (calligraphy) {
+
+                    node = document.createElementNS(SVG_NS, "line");
+
+                    node.setAttribute("x1", round1(p.x + ux * p.r));
+                    node.setAttribute("y1", round1(p.y + uy * p.r));
+                    node.setAttribute("x2", round1(p.x - ux * p.r));
+                    node.setAttribute("y2", round1(p.y - uy * p.r));
+
+                } else {
+
+                    node = document.createElementNS(SVG_NS, "circle");
+
+                    node.setAttribute("cx", round1(p.x));
+                    node.setAttribute("cy", round1(p.y));
+                    node.setAttribute("r", +Math.max(p.r, 0.4).toFixed(2));
+                }
+
+                /* Hit from any angle. */
+
+                const angle = Math.random() * Math.PI * 2;
+                const dist = fly * (0.35 + 0.65 * Math.random());
+
+                node.setAttribute("class", "p");
+
+                node.setAttribute(
+                    "style",
+                    `--dx:${round1(Math.cos(angle) * dist)}px;` +
+                    `--dy:${round1(Math.sin(angle) * dist)}px;` +
+                    `animation-delay:${Math.round(start + i * slot)}ms`
+                );
+
+                g.appendChild(node);
+            });
+
+            count += samples.length;
+
+
+            /* This stroke's run, and when the next one may begin. */
+
+            const run = (samples.length - 1) * slot + flight;
+
+            total = Math.max(total, start + run);
+
+            start += nextFrac * run;
+
+            groups.set(stroke, g);
+        });
+
+
+        /* ---- assemble the standalone SVG ---- */
+
+        const b = getDrawingBounds();
+
+        const pad = 5 + fly;
+
+        const minX = b.minX - pad;
+        const minY = b.minY - pad;
+        const w = b.width + pad * 2;
+        const h = b.height + pad * 2;
+
+        const svg = document.createElementNS(SVG_NS, "svg");
+
+        svg.setAttribute("xmlns", SVG_NS);
+        svg.setAttribute("viewBox", `${round1(minX)} ${round1(minY)} ${round1(w)} ${round1(h)}`);
+        svg.setAttribute("width", round1(w));
+        svg.setAttribute("height", round1(h));
+
+        const style = document.createElementNS(SVG_NS, "style");
+
+        style.textContent =
+            `.p{animation:fly ${Math.round(flight)}ms ${FLY_EASE} both,` +
+            `fade ${Math.round(flight)}ms ease-in-out both}` +
+            `@keyframes fly{from{transform:translate(var(--dx),var(--dy))}` +
+            `to{transform:translate(0,0)}}` +
+            `@keyframes fade{from{opacity:0}to{opacity:1}}`;
+
+        svg.appendChild(style);
+
+        /* Eraser strokes still cut the drawing, exactly as on the canvas. */
+
+        buildLayers(
+            strokes,
+            svg,
+            stroke =>
+                stroke.tool === "erase"
+                ? createPath(stroke)
+                : (groups.get(stroke) || null)
+        );
+
+        return {
+            svg: new XMLSerializer().serializeToString(svg),
+            count,
+            strokeCount: pen.length,
+            seconds: total / 1000
+        };
+    }
+
+
+    function showPreview() {
+
+        if (!lastSVG) return;
+
+        if (previewURL) URL.revokeObjectURL(previewURL);
+
+        previewURL = URL.createObjectURL(
+            new Blob([lastSVG], { type: "image/svg+xml" })
+        );
+
+        animImg.src = previewURL;
+
+        animImg.style.display = "block";
+
+        animHint.style.display = "none";
+    }
+
+
+    generateBtn.addEventListener("click", () => {
+
+        const result = generate();
+
+        if (!result) {
+
+            animInfo.textContent = "Draw something on the canvas first.";
+
+            return;
+        }
+
+        lastSVG = result.svg;
+
+        lastName = cleanFileName(fileNameInput.value) || "drawing";
+
+        replayBtn.disabled = false;
+        downloadBtn.disabled = false;
+
+        animInfo.textContent =
+            `${result.count} pixels \u00b7 ` +
+            `${result.strokeCount} stroke${result.strokeCount === 1 ? "" : "s"} \u00b7 ` +
+            `${result.seconds.toFixed(1)} s`;
+
+        showPreview();
+    });
+
+
+    replayBtn.addEventListener("click", showPreview);
+
+
+    downloadBtn.addEventListener("click", () => {
+
+        if (!lastSVG) return;
+
+        const url = URL.createObjectURL(
+            new Blob([lastSVG], { type: "image/svg+xml" })
+        );
+
+        const link = document.createElement("a");
+
+        link.href = url;
+
+        link.download = `${lastName}-animated.svg`;
+
+        document.body.appendChild(link);
+
+        link.click();
+
+        link.remove();
+
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+})();
+
+</script>
+
+</body>
+</html>
