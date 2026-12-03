@@ -1,0 +1,533 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>My Universe</title>
+
+<style>
+
+/* =================================
+   GLOBAL
+================================= */
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    background: #fff;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+    color: #111;
+}
+
+
+/* =================================
+   MAIN UNIVERSE
+================================= */
+
+.universe {
+    position: relative;
+
+    width: 100%;
+    height: 100%;
+
+    display: flex;
+
+    align-items: center;
+    justify-content: center;
+}
+
+
+/* =================================
+   ORBIT
+================================= */
+
+.orbit {
+    position: absolute;
+
+    width: min(78vw, 1100px);
+    height: min(45vw, 430px);
+
+    min-height: 230px;
+
+    border: 1px solid #111;
+
+    border-radius: 50%;
+
+    transform: rotate(-5deg);
+}
+
+
+/* =================================
+   CENTER
+================================= */
+
+.center {
+    position: absolute;
+
+    width: 130px;
+    height: 130px;
+
+    border: 1px solid black;
+
+    border-radius: 50%;
+
+    background: white;
+
+    display: flex;
+
+    flex-direction: column;
+
+    justify-content: center;
+    align-items: center;
+
+    z-index: 5;
+}
+
+.center-title {
+    font-size: 19px;
+    letter-spacing: 3px;
+}
+
+.center-subtitle {
+    font-size: 10px;
+
+    margin-top: 8px;
+
+    color: #777;
+}
+
+
+/* =================================
+   WEBPAGE NODES
+================================= */
+
+.node {
+    position: absolute;
+
+    display: flex;
+
+    align-items: center;
+    justify-content: center;
+
+    padding: 10px 17px;
+
+    min-height: 38px;
+
+    background: white;
+
+    border: 1px solid black;
+
+    border-radius: 3px;
+
+    color: black;
+
+    text-decoration: none;
+
+    font-size: 13px;
+
+    white-space: nowrap;
+
+    z-index: 10;
+
+    transition:
+        background 0.2s,
+        color 0.2s,
+        transform 0.2s;
+}
+
+.node:hover {
+    background: black;
+
+    color: white;
+
+    transform: scale(1.08);
+}
+
+
+/* =================================
+   ORBITAL POSITIONS
+================================= */
+
+.node:nth-of-type(1) {
+    top: -20px;
+    left: 20%;
+}
+
+.node:nth-of-type(2) {
+    top: 4%;
+    left: 48%;
+}
+
+.node:nth-of-type(3) {
+    top: 15%;
+    right: -4%;
+}
+
+.node:nth-of-type(4) {
+    top: 48%;
+    right: -10%;
+}
+
+.node:nth-of-type(5) {
+    bottom: 4%;
+    right: 20%;
+}
+
+.node:nth-of-type(6) {
+    bottom: -15px;
+    left: 43%;
+}
+
+.node:nth-of-type(7) {
+    bottom: 20%;
+    left: -8%;
+}
+
+.node:nth-of-type(8) {
+    top: 48%;
+    left: 8%;
+}
+
+
+/* =================================
+   TOP LEFT SVG MARKER
+================================= */
+
+.svg-marker {
+    position: fixed;
+
+    top: 35px;
+    left: 40px;
+
+    width: 110px;
+    height: 110px;
+
+    border: 1px solid black;
+
+    display: flex;
+
+    align-items: center;
+    justify-content: center;
+
+    font-size: 25px;
+
+    letter-spacing: 3px;
+
+    transform: rotate(-3deg);
+
+    color: black;
+
+    text-decoration: none;
+}
+
+.svg-marker:hover {
+    background: black;
+    color: white;
+}
+
+
+/* =================================
+   COORDINATE MARKER
+================================= */
+
+.coordinates {
+    position: fixed;
+
+    top: 35px;
+    right: 40px;
+
+    font-size: 11px;
+
+    line-height: 1.8;
+
+    color: #777;
+
+    text-align: right;
+}
+
+
+/* =================================
+   FOOTER
+================================= */
+
+.footer {
+    position: fixed;
+
+    bottom: 25px;
+
+    left: 0;
+    right: 0;
+
+    text-align: center;
+
+    font-size: 11px;
+
+    letter-spacing: 2px;
+
+    color: #999;
+}
+
+
+/* =================================
+   RESPONSIVE
+================================= */
+
+@media (max-width: 650px) {
+
+    body {
+        overflow-y: auto;
+    }
+
+    .universe {
+        min-height: 850px;
+        height: 100vh;
+    }
+
+    .orbit {
+        width: 85vw;
+        height: 560px;
+
+        transform: rotate(0deg);
+    }
+
+    .center {
+        width: 100px;
+        height: 100px;
+    }
+
+    .node {
+        font-size: 11px;
+        padding: 8px 10px;
+    }
+
+    .node:nth-of-type(1) {
+        top: 7%;
+        left: 5%;
+    }
+
+    .node:nth-of-type(2) {
+        top: 19%;
+        left: auto;
+        right: 0;
+    }
+
+    .node:nth-of-type(3) {
+        top: 34%;
+        right: -5%;
+    }
+
+    .node:nth-of-type(4) {
+        top: auto;
+        bottom: 34%;
+        right: -5%;
+    }
+
+    .node:nth-of-type(5) {
+        bottom: 19%;
+        right: 0;
+    }
+
+    .node:nth-of-type(6) {
+        bottom: 7%;
+        left: 5%;
+    }
+
+    .node:nth-of-type(7) {
+        bottom: 45%;
+        left: -5%;
+    }
+
+    .node:nth-of-type(8) {
+        top: 45%;
+        left: 0;
+    }
+
+    .svg-marker {
+        width: 65px;
+        height: 65px;
+
+        top: 15px;
+        left: 15px;
+
+        font-size: 17px;
+    }
+
+    .coordinates {
+        top: 15px;
+        right: 15px;
+    }
+
+}
+
+</style>
+
+</head>
+
+
+<body>
+
+
+<!-- =================================
+     SVG APPLICATION SHORTCUT
+================================= -->
+
+<a class="svg-marker" href="svg/index.html">
+    SVG
+</a>
+
+
+<!-- =================================
+     COORDINATES
+================================= -->
+
+<div class="coordinates">
+
+    MY UNIVERSE<br>
+    PERSONAL WEBSPACE<br>
+    v1.0
+
+</div>
+
+
+<!-- =================================
+     MAIN UNIVERSE
+================================= -->
+
+<main class="universe">
+
+
+    <!-- MAIN ORBIT -->
+
+    <div class="orbit"></div>
+
+
+    <!-- CENTER OF UNIVERSE -->
+
+    <div class="center">
+
+        <div class="center-title">
+            UNIVERSE
+        </div>
+
+        <div class="center-subtitle">
+            SELECT A WORLD
+        </div>
+
+    </div>
+
+
+    <!-- =================================
+         WEBPAGE CONNECTIONS
+    ================================= -->
+
+
+    <!-- 1. BRUSH STROKE -->
+
+    <a class="node"
+       href="webpages/Brush%20stroke.html">
+
+       Brush stroke
+
+    </a>
+
+
+    <!-- 2. LYRIC CUTTER -->
+
+    <a class="node"
+       href="webpages/Lyric%20Cutter.html">
+
+       Lyric Cutter
+
+    </a>
+
+
+    <!-- 3. REVERSE ECHO -->
+
+    <a class="node"
+       href="webpages/Reverse_Echo.html">
+
+       Reverse Echo
+
+    </a>
+
+
+    <!-- 4. STAGECRAFT STUDIO -->
+
+    <a class="node"
+       href="webpages/Stagecraft%20Studio.html">
+
+       Stagecraft Studio
+
+    </a>
+
+
+    <!-- 5. STUDY TRACKER -->
+
+    <a class="node"
+       href="webpages/study_tracker.html">
+
+       Study Tracker
+
+    </a>
+
+
+    <!-- 6. SVG PREVIEW -->
+
+    <a class="node"
+       href="webpages/svg%20preview.html">
+
+       SVG Preview
+
+    </a>
+
+
+    <!-- 7. VERSION 1 -->
+
+    <a class="node"
+       href="webpages/ver1.html">
+
+       Ver 1
+
+    </a>
+
+
+    <!-- 8. SVG MAKER -->
+
+    <a class="node"
+       href="webpages/svg_maker.html">
+
+       SVG Maker
+
+    </a>
+
+
+</main>
+
+
+<!-- =================================
+     FOOTER
+================================= -->
+
+<div class="footer">
+
+    ALL WORLDS CONNECTED
+
+</div>
+
+
+</body>
+
+</html>
