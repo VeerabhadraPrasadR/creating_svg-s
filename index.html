@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -39,12 +38,9 @@ body {
 
 .universe {
     position: relative;
-
     width: 100%;
     height: 100%;
-
     display: flex;
-
     align-items: center;
     justify-content: center;
 }
@@ -56,17 +52,13 @@ body {
 
 .orbit {
     position: absolute;
-
     width: min(65vw, 950px);
     height: min(38vw, 370px);
-
     min-height: 230px;
-
     border: 1px solid #111;
-
     border-radius: 50%;
-
     transform: rotate(-5deg);
+    pointer-events: none;
 }
 
 
@@ -76,23 +68,15 @@ body {
 
 .center {
     position: absolute;
-
     width: 130px;
     height: 130px;
-
     border: 1px solid black;
-
     border-radius: 50%;
-
     background: white;
-
     display: flex;
-
     flex-direction: column;
-
     justify-content: center;
     align-items: center;
-
     z-index: 5;
 }
 
@@ -103,103 +87,65 @@ body {
 
 .center-subtitle {
     font-size: 10px;
-
     margin-top: 8px;
-
     color: #777;
 }
 
 
 /* =================================
    WEBPAGE NODES
+   Position is set by JS (translate),
+   so no manual top/left values here.
 ================================= */
 
 .node {
     position: absolute;
+    top: 0;
+    left: 0;
 
     display: flex;
-
     align-items: center;
     justify-content: center;
 
     padding: 10px 17px;
-
     min-height: 38px;
 
     background: white;
-
     border: 1px solid black;
-
     border-radius: 3px;
 
     color: black;
-
     text-decoration: none;
-
     font-size: 13px;
-
     white-space: nowrap;
 
     z-index: 10;
 
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+    touch-action: none;
+    will-change: transform;
+
     transition:
         background 0.2s,
         color 0.2s,
-        transform 0.2s;
+        scale 0.2s,
+        box-shadow 0.2s;
 }
 
 .node:hover {
     background: black;
-
     color: white;
-
-    transform: scale(1.08);
+    scale: 1.08;
 }
 
-
-/* =================================
-   ORBITAL POSITIONS
-   Buttons positioned closer to center
-================================= */
-
-.node:nth-of-type(1) {
-    top: 8%;
-    left: 27%;
-}
-
-.node:nth-of-type(2) {
-    top: 12%;
-    left: 48%;
-}
-
-.node:nth-of-type(3) {
-    top: 24%;
-    right: 16%;
-}
-
-.node:nth-of-type(4) {
-    top: 46%;
-    right: 12%;
-}
-
-.node:nth-of-type(5) {
-    bottom: 12%;
-    right: 24%;
-}
-
-.node:nth-of-type(6) {
-    bottom: 9%;
-    left: 44%;
-}
-
-.node:nth-of-type(7) {
-    bottom: 25%;
-    left: 17%;
-}
-
-.node:nth-of-type(8) {
-    top: 45%;
-    left: 24%;
+.node.dragging {
+    cursor: grabbing;
+    z-index: 30;
+    scale: 1.12;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
 }
 
 
@@ -209,28 +155,18 @@ body {
 
 .svg-marker {
     position: fixed;
-
     top: 35px;
     left: 40px;
-
     width: 110px;
     height: 110px;
-
     border: 1px solid black;
-
     display: flex;
-
     align-items: center;
     justify-content: center;
-
     font-size: 25px;
-
     letter-spacing: 3px;
-
     transform: rotate(-3deg);
-
     color: black;
-
     text-decoration: none;
 }
 
@@ -246,16 +182,11 @@ body {
 
 .coordinates {
     position: fixed;
-
     top: 35px;
     right: 40px;
-
     font-size: 11px;
-
     line-height: 1.8;
-
     color: #777;
-
     text-align: right;
 }
 
@@ -266,19 +197,14 @@ body {
 
 .footer {
     position: fixed;
-
     bottom: 25px;
-
     left: 0;
     right: 0;
-
     text-align: center;
-
     font-size: 11px;
-
     letter-spacing: 2px;
-
     color: #999;
+    pointer-events: none;
 }
 
 
@@ -300,7 +226,6 @@ body {
     .orbit {
         width: 85vw;
         height: 560px;
-
         transform: rotate(0deg);
     }
 
@@ -314,55 +239,11 @@ body {
         padding: 8px 10px;
     }
 
-    .node:nth-of-type(1) {
-        top: 15%;
-        left: 10%;
-    }
-
-    .node:nth-of-type(2) {
-        top: 23%;
-        left: auto;
-        right: 10%;
-    }
-
-    .node:nth-of-type(3) {
-        top: 34%;
-        right: 5%;
-    }
-
-    .node:nth-of-type(4) {
-        top: auto;
-        bottom: 34%;
-        right: 5%;
-    }
-
-    .node:nth-of-type(5) {
-        bottom: 23%;
-        right: 10%;
-    }
-
-    .node:nth-of-type(6) {
-        bottom: 15%;
-        left: 10%;
-    }
-
-    .node:nth-of-type(7) {
-        bottom: 45%;
-        left: 5%;
-    }
-
-    .node:nth-of-type(8) {
-        top: 45%;
-        left: 10%;
-    }
-
     .svg-marker {
         width: 65px;
         height: 65px;
-
         top: 15px;
         left: 15px;
-
         font-size: 17px;
     }
 
@@ -380,155 +261,216 @@ body {
 
 <body>
 
-
-<!-- =================================
-     SVG APPLICATION SHORTCUT
-================================= -->
-
 <a class="svg-marker" href="svg/index.html">
     SVG
 </a>
 
-
-<!-- =================================
-     COORDINATES
-================================= -->
-
 <div class="coordinates">
-
     MY UNIVERSE<br>
     PERSONAL WEBSPACE<br>
-    v1.0
-
+    v1.1
 </div>
 
+<main class="universe" id="universe">
 
-<!-- =================================
-     MAIN UNIVERSE
-================================= -->
-
-<main class="universe">
-
-
-    <!-- MAIN ORBIT -->
-
-    <div class="orbit"></div>
-
-
-    <!-- CENTER OF UNIVERSE -->
+    <div class="orbit" id="orbit"></div>
 
     <div class="center">
-
-        <div class="center-title">
-            UNIVERSE
-        </div>
-
-        <div class="center-subtitle">
-            SELECT A WORLD
-        </div>
-
+        <div class="center-title">UNIVERSE</div>
+        <div class="center-subtitle">SELECT A WORLD</div>
     </div>
 
-
-    <!-- =================================
-         WEBPAGE CONNECTIONS
-    ================================= -->
-
-
-    <!-- 1. BRUSH STROKE -->
-
-    <a class="node"
-       href="webpages/Brush%20stroke.html">
-
-       Brush stroke
-
-    </a>
-
-
-    <!-- 2. LYRIC CUTTER -->
-
-    <a class="node"
-       href="webpages/Lyric%20Cutter.html">
-
-       Lyric Cutter
-
-    </a>
-
-
-    <!-- 3. REVERSE ECHO -->
-
-    <a class="node"
-       href="webpages/Reverse_Echo.html">
-
-       Reverse Echo
-
-    </a>
-
-
-    <!-- 4. STAGECRAFT STUDIO -->
-
-    <a class="node"
-       href="webpages/Stagecraft%20Studio.html">
-
-       Stagecraft Studio
-
-    </a>
-
-
-    <!-- 5. STUDY TRACKER -->
-
-    <a class="node"
-       href="webpages/study_tracker.html">
-
-       Study Tracker
-
-    </a>
-
-
-    <!-- 6. SVG PREVIEW -->
-
-    <a class="node"
-       href="webpages/svg%20preview.html">
-
-       SVG Preview
-
-    </a>
-
-
-    <!-- 7. VERSION 1 -->
-
-    <a class="node"
-       href="webpages/ver1.html">
-
-       Ver 1
-
-    </a>
-
-
-    <!-- 8. SVG MAKER (ROOT DIRECTORY) -->
-
-    <a class="node"
-       href="svg_maker.html">
-
-       SVG Maker
-
-    </a>
-
+    <a class="node" href="webpages/Brush%20stroke.html">Brush stroke</a>
+    <a class="node" href="webpages/Lyric%20Cutter.html">Lyric Cutter</a>
+    <a class="node" href="webpages/Reverse_Echo.html">Reverse Echo</a>
+    <a class="node" href="webpages/Stagecraft%20Studio.html">Stagecraft Studio</a>
+    <a class="node" href="webpages/study_tracker.html">Study Tracker</a>
+    <a class="node" href="webpages/svg%20preview.html">SVG Preview</a>
+    <a class="node" href="webpages/ver1.html">Ver 1</a>
+    <a class="node" href="svg_maker.html">SVG Maker</a>
 
 </main>
 
+<div class="footer">ALL WORLDS CONNECTED</div>
 
-<!-- =================================
-     FOOTER
-================================= -->
 
-<div class="footer">
+<script>
+(function () {
 
-    ALL WORLDS CONNECTED
+    /* ---------- SETTINGS ---------- */
+    const ORBIT_SPEED   = 0.10;  // radians per second (lower = slower)
+    const SPRING        = 90;    // how strongly a released node is pulled back
+    const DAMPING       = 12;    // lower = bouncier snap-back
+    const DRAG_THRESHOLD = 6;    // px of movement before a press counts as a drag
+    const PAUSE_ON_HOVER = true; // slow the orbit while hovering a node
 
-</div>
+    /* ---------- SETUP ---------- */
+    const universe = document.getElementById('universe');
+    const orbit    = document.getElementById('orbit');
+    const nodes    = Array.from(document.querySelectorAll('.node'));
 
+    let cx = 0, cy = 0, rx = 0, ry = 0, tilt = 0;
+
+    function measure() {
+        cx = universe.clientWidth  / 2;
+        cy = universe.clientHeight / 2;
+        // Unrotated half-sizes of the orbit ellipse (offsetWidth ignores transforms)
+        rx = orbit.offsetWidth  / 2;
+        ry = orbit.offsetHeight / 2;
+        // Read the tilt straight from the CSS so the two always match
+        const m = getComputedStyle(orbit).transform;
+        if (m && m !== 'none') {
+            const v = m.match(/matrix\(([^)]+)\)/)[1].split(',').map(parseFloat);
+            tilt = Math.atan2(v[1], v[0]);
+        } else {
+            tilt = 0;
+        }
+    }
+
+    // Point on the (tilted) ellipse for angle t
+    function orbitPoint(t) {
+        const x = rx * Math.cos(t);
+        const y = ry * Math.sin(t);
+        const c = Math.cos(tilt), s = Math.sin(tilt);
+        return { x: cx + x * c - y * s, y: cy + x * s + y * c };
+    }
+
+    const items = nodes.map((el, i) => ({
+        el,
+        angle: (i / nodes.length) * Math.PI * 2,
+        x: 0, y: 0,           // current centre position
+        vx: 0, vy: 0,         // velocity (for the spring)
+        state: 'orbit',       // 'orbit' | 'drag' | 'return'
+        w: 0, h: 0
+    }));
+
+    function place(it) {
+        it.el.style.transform =
+            'translate(' + (it.x - it.w / 2) + 'px,' + (it.y - it.h / 2) + 'px)';
+    }
+
+    function init() {
+        measure();
+        items.forEach(it => {
+            it.w = it.el.offsetWidth;
+            it.h = it.el.offsetHeight;
+            if (it.state === 'orbit') {
+                const p = orbitPoint(it.angle);
+                it.x = p.x; it.y = p.y;
+            }
+            place(it);
+        });
+    }
+
+    /* ---------- DRAGGING ---------- */
+    let hovering = false;
+
+    items.forEach(it => {
+        const el = it.el;
+        el.setAttribute('draggable', 'false');
+
+        let startX, startY, offX, offY, moved, pressed = false;
+
+        el.addEventListener('pointerenter', () => { hovering = true; });
+        el.addEventListener('pointerleave', () => { hovering = false; });
+
+        el.addEventListener('pointerdown', e => {
+            if (e.button !== undefined && e.button !== 0) return;
+            pressed = true;
+            moved = false;
+            startX = e.clientX;
+            startY = e.clientY;
+            const r = universe.getBoundingClientRect();
+            // keep the grab point under the cursor
+            offX = it.x - (e.clientX - r.left);
+            offY = it.y - (e.clientY - r.top);
+            el.setPointerCapture(e.pointerId);
+        });
+
+        el.addEventListener('pointermove', e => {
+            if (!pressed) return;
+            if (!moved && Math.hypot(e.clientX - startX, e.clientY - startY) > DRAG_THRESHOLD) {
+                moved = true;
+                it.state = 'drag';
+                it.vx = it.vy = 0;
+                el.classList.add('dragging');
+            }
+            if (moved) {
+                const r = universe.getBoundingClientRect();
+                it.x = e.clientX - r.left + offX;
+                it.y = e.clientY - r.top  + offY;
+                place(it);
+            }
+        });
+
+        function release(e) {
+            if (!pressed) return;
+            pressed = false;
+            if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+            if (moved) {
+                it.state = 'return';   // spring back to the orbit
+                el.classList.remove('dragging');
+            }
+        }
+        el.addEventListener('pointerup', release);
+        el.addEventListener('pointercancel', release);
+
+        // A drag must not trigger the link
+        el.addEventListener('click', e => {
+            if (moved) { e.preventDefault(); moved = false; }
+        });
+        el.addEventListener('dragstart', e => e.preventDefault());
+    });
+
+    /* ---------- ANIMATION LOOP ---------- */
+    let last = performance.now();
+    let speedFactor = 1;
+
+    function frame(now) {
+        const dt = Math.min((now - last) / 1000, 0.05);
+        last = now;
+
+        // ease the orbit to a near-stop while hovering so links are easy to click
+        const target = (PAUSE_ON_HOVER && hovering) ? 0.08 : 1;
+        speedFactor += (target - speedFactor) * Math.min(dt * 6, 1);
+
+        items.forEach(it => {
+            it.angle += ORBIT_SPEED * speedFactor * dt;
+            const p = orbitPoint(it.angle);
+
+            if (it.state === 'orbit') {
+                it.x = p.x; it.y = p.y;
+                place(it);
+            }
+            else if (it.state === 'return') {
+                // spring toward the moving orbit slot
+                const ax = SPRING * (p.x - it.x) - DAMPING * it.vx;
+                const ay = SPRING * (p.y - it.y) - DAMPING * it.vy;
+                it.vx += ax * dt;
+                it.vy += ay * dt;
+                it.x  += it.vx * dt;
+                it.y  += it.vy * dt;
+                place(it);
+
+                const dist  = Math.hypot(p.x - it.x, p.y - it.y);
+                const speed = Math.hypot(it.vx, it.vy);
+                if (dist < 1.5 && speed < 25) {
+                    it.state = 'orbit';
+                    it.vx = it.vy = 0;
+                }
+            }
+            // 'drag' state is positioned by the pointer
+        });
+
+        requestAnimationFrame(frame);
+    }
+
+    window.addEventListener('resize', init);
+    init();
+    requestAnimationFrame(frame);
+
+})();
+</script>
 
 </body>
-
 </html>
