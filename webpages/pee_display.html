@@ -28,10 +28,10 @@ const STYLES={royal:{name:'Royal',body:'#fbf6e9',seat:'#d4af37',wall:'#4a1420',r
 const renderer=new T.WebGLRenderer({antialias:true});document.body.prepend(renderer.domElement);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 const scene=new T.Scene();scene.background=new T.Color('#2a2422');
-scene.add(new T.HemisphereLight('#ffffff','#6b5548',.85));
-const sun=new T.DirectionalLight('#fff4e0',.55);sun.position.set(1,3,-1);scene.add(sun);
+scene.add(new T.HemisphereLight('#ffffff','#6b5548',.62));
+const sun=new T.DirectionalLight('#fff4e0',.42);sun.position.set(1,3,-1);scene.add(sun);
 const cache={};
-const mat=(c,m=0,r=.45)=>cache[c+m+r]||(cache[c+m+r]=new T.MeshStandardMaterial({color:c,metalness:m,roughness:r,side:T.DoubleSide}));
+const mat=(c,m=0,r=.45)=>cache[c+m+r]||(cache[c+m+r]=new T.MeshStandardMaterial({color:c,metalness:m*.35,roughness:r,emissive:c,emissiveIntensity:m*.25,side:T.DoubleSide}));
 function mesh(geo,m,x,y,z,parent=scene){const o=new T.Mesh(geo,m);o.position.set(x,y,z);parent.add(o);return o;}
 const box=(w,h,d,m,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p);
 const cyl=(a,b,h,m,x,y,z,p)=>mesh(new T.CylinderGeometry(a,b,h,28),m,x,y,z,p);
@@ -51,8 +51,11 @@ function toilet(key){
   const water=cyl(.1,.1,.008,new T.MeshStandardMaterial({color:'#9fd0e0'}),0,.3,0,g);water.scale.z=1.3;
   const lid=new T.Group();lid.position.set(0,.49,.29);g.add(lid);
   const top=cyl(.235,.235,.025,mat(s.body,0,.15),0,0,-.29,lid);top.scale.z=1.27;
+  box(.3,.5,.18,B,0,.25,.4,g);cyl(.17,.19,.04,B,0,.02,.02,g).scale.z=1.3;
+  for(const x of [-.11,.11])cyl(.022,.022,.07,chrome,x,.485,.29,g).rotation.z=1.57;
+  cyl(.17,.17,.012,mat(s.seat,key==='royal'?.8:0,.2),0,.018,-.29,lid).scale.z=1.27;
   if(key==='royal'){
-    const crest=mesh(new T.TorusGeometry(.09,.012,8,32),gold,0,.02,-.29,lid);crest.rotation.x=Math.PI/2;
+    const crest=mesh(new T.TorusGeometry(.09,.016,8,32),gold,0,.032,-.29,lid);crest.rotation.x=Math.PI/2;
     box(.5,.55,.14,B,0,.72,.45,g);box(.56,.06,.18,gold,0,1.02,.45,g);ball(.05,gold,0,1.1,.45,g);
     for(const x of [-.62,.62]){cyl(.03,.05,.8,gold,x,.4,-.1,g);ball(.055,gold,x,.83,-.1,g);box(.04,.04,.55,mat('#9b111e'),x,.7,.18,g);}
     mesh(new T.TorusGeometry(.2,.015,8,30),gold,0,1.75,.45,g);
@@ -99,7 +102,7 @@ function person(color){
 const max=400,dummy=new T.Object3D();
 function pool(geo){const o=new T.InstancedMesh(geo,mat('#e8c11c',0,.2),max);o.count=0;o.frustumCulled=false;scene.add(o);return o;}
 const players=[0,1].map(i=>({x:i?-.85:.85,style:i?'japan':'royal',conn:null,ready:false,toilet:null,
-  body:person(i?'#2f7fd1':'#d1452f'),cam:new T.PerspectiveCamera(72,1,.05,30),air:pool(new T.SphereGeometry(.014,8,6)),
+  body:person(i?'#2f7fd1':'#d1452f'),cam:new T.PerspectiveCamera(72,1,.05,30),air:pool(new T.SphereGeometry(.011,8,6)),
   wet:pool(new T.CylinderGeometry(.04,.04,.004,10)),p:0,yaw:0,pitch:0,tank:100,score:0,drops:[],spots:[],lid:false}));
 function place(s){if(s.toilet)scene.remove(s.toilet);s.toilet=toilet(s.style);s.toilet.position.set(s.x,0,1);scene.add(s.toilet);}
 players.forEach(s=>{place(s);s.body.position.x=s.x;});
@@ -148,18 +151,21 @@ function step(s,dt){
     if(d.z>=1.56||Math.abs(d.x)>2.95||d.z<-1.9)return false;
     return true;});
 }
-function fill(inst,list){list.forEach((p,i)=>{dummy.position.set(...p);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix);});inst.count=list.length;inst.instanceMatrix.needsUpdate=true;}
+function fill(inst,list){list.forEach((p,i)=>{dummy.position.set(p[0],p[1],p[2]);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
+  if(p.length>3){dummy.lookAt(p[0]+p[3],p[1]+p[4],p[2]+p[5]);dummy.scale.z=1+Math.hypot(p[3],p[4],p[5])*1.6;}
+  dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix);});inst.count=list.length;inst.instanceMatrix.needsUpdate=true;}
 function size(){renderer.setSize(innerWidth,innerHeight);}addEventListener('resize',size);size();
 
 let last=performance.now();
 function frame(now){
-  const dt=Math.min((now-last)/1000,.03);last=now;
+  const dt=Math.max(0,Math.min((now-last)/1000,.25));last=now;
+  const steps=Math.ceil(dt/.02)||1;
   if(phase==='setup'&&players.every(s=>s.ready&&s.conn)){phase='count';clock=3;}
   if(phase==='count'){clock-=dt;$('big').hidden=false;$('again').hidden=true;$('msg').textContent=Math.ceil(clock);
     if(clock<=0){phase='play';$('big').hidden=true;}}
   players.forEach((s,i)=>{
-    step(s,dt);
-    fill(s.air,s.drops.map(d=>[d.x,d.y,d.z]));fill(s.wet,s.spots);
+    for(let n=0;n<steps;n++)step(s,dt/steps);
+    fill(s.air,s.drops.map(d=>[d.x,d.y,d.z,d.vx,d.vy,d.vz]));fill(s.wet,s.spots);
     const {lid,water}=s.toilet.userData,k=Math.min(1,s.score/80);
     lid.rotation.x+=((s.lid?1.75:0)-lid.rotation.x)*Math.min(1,dt*8);
     water.position.y=.3+.11*k;water.scale.set(1+.6*k,1,(1+.6*k)*1.3);water.material.color.set(s.score?'#e3b90f':'#9fd0e0');
