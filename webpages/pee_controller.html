@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>P Lobby controller</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1f1b19;color:#fff;font-family:Arial,sans-serif;user-select:none;-webkit-user-select:none}
+section{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:14px;box-sizing:border-box}
+[hidden]{display:none}
+input{font-size:40px;width:6em;text-align:center;text-transform:uppercase;border-radius:12px;border:0;padding:8px}
+button{font-size:19px;padding:13px 28px;border-radius:30px;border:0;background:#ffd23f;color:#1f1b19}
+#meter{flex:1;width:min(80vw,340px);min-height:0;position:relative;touch-action:none}
+#meter div{position:absolute;inset:0;clip-path:polygon(0 0,100% 0,50% 100%)}
+#off{background:linear-gradient(#5a1d1d,#1d4a26)}
+#on{background:linear-gradient(#e5231b,#ff9f1c 35%,#ffe135 65%,#2fbf4a)}
+</style></head><body>
+<section id="lobby"><h1>Join the game</h1><input id="code" maxlength="4" placeholder="CODE" autocomplete="off">
+<button id="go">Join</button><p id="msg">Type the code shown on the laptop.</p></section>
+<section id="play" hidden><div id="info">Connected</div>
+<div id="meter"><div id="off"></div><div id="on"></div></div>
+<button id="centre">Set this as straight ahead</button></section>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let conn,power=0,now=null,zero=null,held=null;
+$('code').value=new URLSearchParams(location.search).get('code')||'';
+
+function show(p){power=p;$('on').style.clipPath=`polygon(${(1-p)*50}% ${(1-p)*100}%,${50+p*50}% ${(1-p)*100}%,50% 100%)`;}
+show(0);
+const m=$('meter');
+function drag(e){const r=m.getBoundingClientRect();show(Math.max(0,Math.min(1,(r.bottom-e.clientY)/r.height)));}
+m.addEventListener('pointerdown',e=>{held=e.pointerId;m.setPointerCapture(held);drag(e);});
+m.addEventListener('pointermove',e=>{if(e.pointerId===held)drag(e);});
+const release=e=>{if(e.pointerId===held){held=null;show(0);}};
+m.addEventListener('pointerup',release);m.addEventListener('pointercancel',release);
+
+function onTilt(e){if(e.alpha===null||e.beta===null)return;now={a:e.alpha,b:e.beta};if(!zero)zero={...now};}
+$('centre').onclick=()=>{if(now)zero={...now};};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){held=null;show(0);}});
+
+$('go').onclick=async()=>{
+  const code=$('code').value.trim().toUpperCase();
+  if(code.length!==4){$('msg').textContent='Enter the 4-letter code.';return;}
+  try{ // iPhones need this asked from a tap
+    if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission();
+  }catch(e){}
+  addEventListener('deviceorientation',onTilt);
+  $('msg').textContent='Connecting…';$('go').disabled=true;
+  const fail=t=>{$('lobby').hidden=false;$('play').hidden=true;$('go').disabled=false;$('msg').textContent=t;};
+  const peer=new Peer();
+  peer.on('error',e=>{fail(e.type==='peer-unavailable'?'No game with that code.':'Connection problem: '+e.type);peer.destroy();});
+  peer.on('open',()=>{
+    conn=peer.connect('plobby-'+code,{serialization:'json'});
+    conn.on('open',()=>{$('lobby').hidden=true;$('play').hidden=false;zero=null;});
+    conn.on('data',d=>{
+      if(d.full){fail('This game already has two players.');peer.destroy();return;}
+      $('info').textContent=d.over?'Game over. Look at the laptop.':`Player ${d.player}: tank ${Math.round(d.tank)}%, in the bowl ${Math.round(d.score)}`;
+    });
+    conn.on('close',()=>{fail('Disconnected. Join again.');peer.destroy();});
+  });
+};
+setInterval(()=>{
+  if(!conn||!conn.open)return;
+  let yaw=0,pitch=0;
+  if(now&&zero){const d=((now.a-zero.a+540)%360)-180;yaw=-d*Math.PI/180;pitch=(now.b-zero.b)*Math.PI/180;}
+  conn.send({p:power,yaw,pitch});
+},33);
+</script></body></html>

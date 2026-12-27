@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P Lobby display</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#222;font-family:Arial,sans-serif;color:#2b2420}
+canvas{display:block;width:100%;height:100%}
+.card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border:4px solid #2b2420;border-radius:20px;padding:24px 36px;text-align:center}
+#code{font-size:56px;letter-spacing:10px;font-weight:bold}#qr{display:flex;justify-content:center;margin:10px}
+button{font-size:20px;padding:12px 28px;border-radius:30px;border:3px solid #2b2420;background:#ffd23f;cursor:pointer}
+[hidden]{display:none}
+</style></head><body>
+<canvas id="c"></canvas>
+<div class="card" id="join">Scan with each phone, or tap Join and type<div id="code">....</div><div id="qr"></div><div id="status">Connecting…</div></div>
+<div class="card" id="end" hidden><h1 id="winner"></h1><p id="final"></p><button id="again">Play again</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+const fresh=()=>({p:0,yaw:0,pitch:0,tank:100,score:0,drops:[],puddles:[]});
+const players=[fresh(),fresh()],conns=[null,null];
+let over=false;
+
+/* ---- connection: the laptop is the host, phones connect with the room code ---- */
+const code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
+const peer=new Peer('plobby-'+code);
+peer.on('open',()=>{$('code').textContent=code;
+  new QRCode($('qr'),{text:new URL('pee_controller.html?code='+code,location.href).href,width:180,height:180});
+  status();});
+peer.on('error',e=>$('status').textContent='Connection problem: '+e.type+'. Reload the page.');
+peer.on('disconnected',()=>peer.reconnect());
+peer.on('connection',c=>{
+  c.on('open',()=>{
+    const i=conns.findIndex(x=>!x||!x.open);
+    if(i<0){c.send({full:true});return;}
+    conns[i]=c;status();
+    c.on('data',d=>{const s=players[i];
+      s.p=Math.max(0,Math.min(1,+d.p||0));s.yaw=Math.max(-.7,Math.min(.7,+d.yaw||0));s.pitch=Math.max(-.7,Math.min(.7,+d.pitch||0));});
+    c.on('close',()=>{conns[i]=null;players[i].p=0;status();});
+  });
+});
+function status(){const n=conns.filter(Boolean).length;
+  $('status').textContent=n+' of 2 players joined';$('join').hidden=n===2;}
+setInterval(()=>conns.forEach((c,i)=>{if(c&&c.open)c.send({player:i+1,tank:players[i].tank,score:players[i].score,over});}),150);
+
+/* ---- 3D view: each player stands at x=0, eye height 1.6 m, toilet 1 m ahead ---- */
+let W,H,half;
+function size(){const r=devicePixelRatio||1;W=innerWidth;H=innerHeight;half=W/2;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0);}
+addEventListener('resize',size);size();
+let cam={yaw:0,pitch:0,f:1};
+function proj([x,y,z]){
+  const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),X=x*cy-z*sy,Z=x*sy+z*cy,Y=y-1.6;
+  const a=.8-cam.pitch*.6,c=Math.cos(a),s=Math.sin(a),d=Math.max(.15,Z*c-Y*s),up=Y*c+Z*s;
+  return [half/2+X*cam.f/d,H/2-up*cam.f/d];
+}
+function poly(pts,fill,stroke){g.beginPath();pts.forEach((p,i)=>{const q=proj(p);i?g.lineTo(...q):g.moveTo(...q)});g.closePath();
+  if(fill){g.fillStyle=fill;g.fill();}if(stroke){g.strokeStyle=stroke;g.lineWidth=2;g.stroke();}}
+const ring=(y,z,rx,rz)=>Array.from({length:32},(_,i)=>[rx*Math.cos(i/32*6.283),y,z+rz*Math.sin(i/32*6.283)]);
+const line=(a,b,col)=>{const n=8;g.beginPath();for(let i=0;i<=n;i++){const q=proj(a.map((v,k)=>v+(b[k]-v)*i/n));i?g.lineTo(...q):g.moveTo(...q)}g.strokeStyle=col;g.lineWidth=2;g.stroke();};
+
+function room(score){
+  g.fillStyle='#e9ded2';g.fillRect(0,0,half,H);
+  poly([[-2,0,-.2],[2,0,-.2],[2,0,1.5],[-2,0,1.5]],'#d99a78');            // floor
+  for(let x=-2;x<=2;x+=.4)line([x,0,0],[x,0,1.5],'#b9785a');
+  for(let z=.3;z<=1.5;z+=.4)line([-2,0,z],[2,0,z],'#b9785a');
+  poly([[-2,0,1.5],[2,0,1.5],[2,2,1.5],[-2,2,1.5]],'#eee5da');             // wall
+  for(let x=-2;x<=2;x+=.4)line([x,0,1.5],[x,2,1.5],'#fff');
+  for(let y=0;y<=2;y+=.3)line([-2,y,1.5],[2,y,1.5],'#fff');
+  poly([[-.22,.5,1.3],[.22,.5,1.3],[.22,1.05,1.42],[-.22,1.05,1.42]],'#fff','#c9c4bd');  // lid
+  poly([[-.14,.6,1.31],[.14,.6,1.31],[.14,.95,1.39],[-.14,.95,1.39]],'#f1f1ef','#d5d0c9');
+  poly([[-.14,0,1],[.14,0,1],[.22,.4,.9],[-.22,.4,.9]],'#e6e3de');          // pedestal
+  poly(ring(.43,1,.25,.32),'#fdfdfc','#bdb8b0');                            // seat
+  poly(ring(.45,1,.19,.25),'#dfe6e8','#bdb8b0');                            // bowl
+  const k=Math.min(1,score/100);                                            // water turns yellow and rises
+  poly(ring(.3+.14*k,1.02,.07+.11*k,.09+.14*k),score>0?`rgba(236,200,30,${.45+.5*k})`:'#a9cfdd');
+  poly(ring(0,.95,.1,.1).map(([x,y,z])=>[x-.55,y,z]),'#f7f7f5','#c9c4bd'); // bin
+}
+
+function step(s,dt){
+  if(!over&&s.p>.05&&s.tank>0){
+    const use=Math.min(s.tank,s.p*9*dt);s.tank-=use;
+    const v=1+3*s.p,n=3;
+    for(let i=0;i<n;i++){const t=i/n*dt,j=()=>(Math.random()-.5)*.05;
+      s.drops.push({x:0,y:.95,z:.15,vx:v*Math.sin(s.yaw)*Math.cos(s.pitch)+j(),vy:v*Math.sin(s.pitch)+j(),
+        vz:v*Math.cos(s.yaw)*Math.cos(s.pitch)+j(),vol:use/n,t});}
+  }
+  s.drops=s.drops.filter(d=>{
+    const h=d.t||dt;d.t=0;const py=d.y;
+    d.vy-=9.8*h;d.x+=d.vx*h;d.y+=d.vy*h;d.z+=d.vz*h;
+    if(py>=.45&&d.y<.45&&(d.x/.19)**2+((d.z-1)/.25)**2<1){s.score+=d.vol;return false;}   // in the bowl
+    if(d.y<=0||d.z>=1.5){s.puddles.push([d.x,Math.max(0,d.y),Math.min(d.z,1.49)]);if(s.puddles.length>250)s.puddles.shift();return false;}
+    return true;});
+}
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min((now-last)/1000,.03);last=now;
+  players.forEach((s,i)=>{
+    step(s,dt);
+    cam={yaw:s.yaw*.6,pitch:s.pitch,f:Math.min(half,H)*.85};
+    g.save();g.translate(i*half,0);g.beginPath();g.rect(0,0,half,H);g.clip();
+    room(s.score);
+    g.fillStyle='rgba(230,195,20,.55)';
+    for(const p of s.puddles){const q=proj(p);g.beginPath();g.ellipse(q[0],q[1],6,3,0,0,7);g.fill();}
+    g.fillStyle='#e8c11c';
+    for(const d of s.drops){const q=proj([d.x,d.y,d.z]);g.beginPath();g.arc(q[0],q[1],Math.max(2,cam.f*.008/Math.max(.3,d.z)),0,7);g.fill();}
+    g.fillStyle='#fff';g.fillRect(14,14,210,86);g.fillStyle='#2b2420';g.font='bold 18px Arial';
+    g.fillText('Player '+(i+1),24,38);g.fillText('In the bowl: '+s.score.toFixed(0),24,62);
+    g.fillRect(24,74,184,14);g.fillStyle='#e8c11c';g.fillRect(26,76,1.8*s.tank,10);
+    g.restore();
+  });
+  g.fillStyle='#2b2420';g.fillRect(half-3,0,6,H);
+  if(!over&&players.every(s=>s.tank<=0&&!s.drops.length)){
+    over=true;const [a,b]=players.map(s=>Math.round(s.score));
+    $('winner').textContent=a===b?'It’s a tie!':'Player '+(a>b?1:2)+' peed the most!';
+    $('final').textContent='Player 1: '+a+'   Player 2: '+b;$('end').hidden=false;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+$('again').onclick=()=>{players.forEach(s=>Object.assign(s,fresh()));over=false;$('end').hidden=true;};
+</script></body></html>
