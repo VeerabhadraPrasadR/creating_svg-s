@@ -7,7 +7,6 @@
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;font-family:Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#back{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:14px;z-index:6;color:#f4ece6;border:1px solid #f4ece6;border-radius:20px;padding:9px 16px;text-decoration:none;font-size:13px}
 </style>
 <style>
 /* ===== Call bell + fruit wallpaper ===== */
@@ -21,11 +20,12 @@ body{background:var(--bg);color:#f4ece6;overflow:hidden}
 #bell svg{display:block;width:100%;height:100%}
 #pin{position:absolute;left:37%;top:37%;width:26%;height:26%;border:0;border-radius:50%;background:transparent;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none}
 #pin:focus-visible{outline:3px dashed #3b261c}
+body{touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#bell{z-index:999}
 </style>
 </head>
 <body>
 <div id="fruits" aria-hidden="true"></div>
-<a id="back" href="../index.html">Universe</a>
 <div id="bell">
 <svg viewBox="0 0 200 200" aria-hidden="true">
 <defs><linearGradient id="gt" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#9AA0A6"/></linearGradient>
@@ -60,25 +60,31 @@ function overlap(a,b){for(const p of [a,b])for(let i=0;i<4;i++){
   const A=a.map(v=>v[0]*nx+v[1]*ny),B=b.map(v=>v[0]*nx+v[1]*ny);
   if(Math.max(...A)<Math.min(...B)||Math.max(...B)<Math.min(...A))return false;}
   return true;}
-// Rotated rectangle vs the round bell
-function hitsBell(f,cx,cy,r){const dx=cx-f.x,dy=cy-f.y,c=Math.cos(f.a),s=Math.sin(f.a);
-  const lx=dx*c+dy*s,ly=-dx*s+dy*c;
-  return Math.hypot(lx-Math.max(-f.w/2,Math.min(f.w/2,lx)),ly-Math.max(-f.h/2,Math.min(f.h/2,ly)))<r;}
+
+// true random whole number from 0 to n-1
+const randInt=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
+// 4 to 30 fruits, never the same count twice in a row
+let previous=0;
+try{previous=+localStorage.getItem('fruitCount')||0;}catch(e){}
+let COUNT;
+do{COUNT=4+randInt(27);}while(COUNT===previous);
+try{localStorage.setItem('fruitCount',COUNT);}catch(e){}
+// each fruit gets its own picture and size, kept the same if the screen resizes
+const order=[0,1,2,3].sort(()=>Math.random()-.5);
+const FRUITS=Array.from({length:COUNT},(_,i)=>({pick:order[i%4],scale:rand(.7,1.25)})).sort((a,b)=>b.scale-a.scale);
 
 function tryLayout(W,H,R,base){
-  // eight clearly different sizes, two copies of each image
-  const sizes=[1.2,1.1,1.02,.95,.88,.82,.76,.7];
-  const picks=[0,1,2,3,0,1,2,3].sort(()=>Math.random()-.5);
   const placed=[];
-  for(let k=0;k<8;k++){
-    const im=IMAGES[picks[k]%IMAGES.length],size=base*sizes[k],m=Math.max(im.w,im.h);
+  for(const {pick,scale} of FRUITS){
+    const im=IMAGES[pick%IMAGES.length],size=base*scale,m=Math.max(im.w,im.h);
     const w=size*im.w/m,h=size*im.h/m;
     let best=null,found=0;
     for(let t=0;t<900&&found<20;t++){
       const f={im,w,h,a:rand(-Math.PI,Math.PI),x:rand(0,W),y:rand(0,H)};
-      f.pts=corners(f.x,f.y,w+8,h+8,f.a);
+      f.pts=corners(f.x,f.y,w+6,h+6,f.a);
       if(f.pts.some(([x,y])=>x<0||y<0||x>W||y>H))continue;
-      if(hitsBell(f,W/2,H/2,R+10)||placed.some(p=>overlap(p.pts,f.pts)))continue;
+      // may tuck under the bell, but not be completely hidden by it
+      if(f.pts.every(([x,y])=>Math.hypot(x-W/2,y-H/2)<R)||placed.some(p=>overlap(p.pts,f.pts)))continue;
       found++;
       // of the valid spots, keep the one with the most room, so they spread out
       f.room=Math.min(Infinity,...placed.map(p=>Math.hypot(p.x-f.x,p.y-f.y)));
@@ -98,8 +104,8 @@ function layout(){
   lastW=W;lastH=H;
   const D=Math.round(Math.max(110,Math.min(W*.42,H*.38,320)));
   bell.style.width=bell.style.height=D+'px';
-  let placed=null,base=Math.min(Math.sqrt(W*H/8)*.8,260);
-  while(IMAGES.length&&!placed&&base>24){placed=tryLayout(W,H,D/2,base);base*=.94;}
+  let placed=null,base=Math.min(Math.sqrt(W*H/COUNT)*.8,230);
+  while(IMAGES.length&&!placed&&base>12){placed=tryLayout(W,H,D/2,base);base*=.94;}
   layer.textContent='';
   (placed||[]).forEach(f=>{const el=document.createElement('div');el.className='fruit';
     const sw=f.w/f.im.w,sh=f.h/f.im.h;   // size of the full square PNG on screen
@@ -143,10 +149,11 @@ function ring(){
   tipAnim=tip.animate?.([{transform:'translateY(5px)'},{transform:'none'}],{duration:110,easing:'ease-out'});
   domeAnim=dome.animate?.([{transform:'scale(.965)'},{transform:'scale(1.012)'},{transform:'none'}],{duration:180});
 }
-// pointerdown fires as the finger lands; click would wait for it to lift
-pin.addEventListener('pointerdown',e=>{e.preventDefault();ring();});
+// a finger or click anywhere on the page rings instantly
+addEventListener('pointerdown',e=>{e.preventDefault();if(e.button===0)ring();},{passive:false});
+addEventListener('pointerup',()=>{if(audio.state!=='running')audio.resume();});
 pin.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();ring();}});
-pin.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('contextmenu',e=>e.preventDefault());
 // some phones only unlock sound when a touch ends
 addEventListener('touchend',()=>{if(audio.state!=='running')audio.resume();},{passive:true});
 })();
