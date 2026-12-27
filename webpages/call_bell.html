@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Call Bell</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;font-family:Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#back{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:14px;z-index:6;color:#f4ece6;border:1px solid #f4ece6;border-radius:20px;padding:9px 16px;text-decoration:none;font-size:13px}
+</style>
+<style>
+/* ===== Call bell + fruit wallpaper ===== */
+:root{--bg:#3b261c;--fruit-opacity:.25}
+body{background:var(--bg);color:#f4ece6;overflow:hidden}
+#fruits{position:fixed;inset:0;pointer-events:none}
+.fruit{position:absolute;left:0;top:0;background:var(--tint);opacity:var(--fruit-opacity);
+ -webkit-mask:var(--img) center/100% 100% no-repeat;mask:var(--img) center/100% 100% no-repeat}
+#bell{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%)}
+#bell svg{display:block;width:100%;height:100%}
+#pin{position:absolute;left:37%;top:37%;width:26%;height:26%;border:0;border-radius:50%;background:transparent;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none}
+#pin:focus-visible{outline:3px dashed #3b261c}
+</style>
+</head>
+<body>
+<div id="fruits" aria-hidden="true"></div>
+<a id="back" href="../index.html">Universe</a>
+<div id="bell">
+<svg viewBox="0 0 200 200" aria-hidden="true">
+<defs><linearGradient id="gt" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#9AA0A6"/></linearGradient>
+<linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F2F2F2"/><stop offset="1" stop-color="#6E737A"/></linearGradient></defs>
+<circle cx="100" cy="100" r="100" fill="#5A3A29"/><circle cx="100" cy="94" r="94" fill="#A9744F"/>
+<circle cx="105" cy="100" r="86" fill="#000"/><circle cx="98" cy="96" r="86" fill="url(#gb)"/>
+<circle cx="104" cy="104" r="13" fill="#000"/><circle id="tip" cx="98" cy="98" r="13" fill="url(#gt)"/>
+</svg><button id="pin" type="button" aria-label="Ring the bell"></button></div>
+<script>
+(function(){
+// [file, width, height] of each trimmed PNG
+const IMAGES=[['strawberry',394,512],['banana',317,512],['green',490,512],['purple',402,512]];
+const layer=document.getElementById('fruits'),bell=document.getElementById('bell');
+const rand=(a,b)=>a+Math.random()*(b-a);
+
+// Fruit colour follows the background: lighter on dark, darker on light
+const bg=getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number);
+const dark=.299*bg[0]+.587*bg[1]+.114*bg[2]<128, to=dark?255:0;
+layer.style.setProperty('--tint','rgb('+bg.slice(0,3).map(v=>Math.round(v+(to-v)*(dark?.9:.8)))+')');
+
+// Rotated rectangle -> 4 corners
+function corners(x,y,w,h,a){const c=Math.cos(a),s=Math.sin(a);
+  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[x+i*w/2*c-j*h/2*s,y+i*w/2*s+j*h/2*c]);}
+// Separating axis test for two convex quads
+function overlap(a,b){for(const p of [a,b])for(let i=0;i<4;i++){
+  const q=p[(i+1)%4],nx=q[1]-p[i][1],ny=p[i][0]-q[0];
+  const A=a.map(v=>v[0]*nx+v[1]*ny),B=b.map(v=>v[0]*nx+v[1]*ny);
+  if(Math.max(...A)<Math.min(...B)||Math.max(...B)<Math.min(...A))return false;}
+  return true;}
+// Rotated rectangle vs the round bell
+function hitsBell(f,cx,cy,r){const dx=cx-f.x,dy=cy-f.y,c=Math.cos(f.a),s=Math.sin(f.a);
+  const lx=dx*c+dy*s,ly=-dx*s+dy*c;
+  return Math.hypot(lx-Math.max(-f.w/2,Math.min(f.w/2,lx)),ly-Math.max(-f.h/2,Math.min(f.h/2,ly)))<r;}
+
+function tryLayout(W,H,R,base){
+  // eight clearly different sizes, two copies of each image
+  const sizes=[1.2,1.1,1.02,.95,.88,.82,.76,.7];
+  const picks=[0,1,2,3,0,1,2,3].sort(()=>Math.random()-.5);
+  const placed=[];
+  for(let k=0;k<8;k++){
+    const [name,iw,ih]=IMAGES[picks[k]],size=base*sizes[k],m=Math.max(iw,ih);
+    const w=size*iw/m,h=size*ih/m;
+    let best=null,found=0;
+    for(let t=0;t<900&&found<20;t++){
+      const f={name,w,h,a:rand(-Math.PI,Math.PI),x:rand(0,W),y:rand(0,H)};
+      f.pts=corners(f.x,f.y,w+8,h+8,f.a);
+      if(f.pts.some(([x,y])=>x<0||y<0||x>W||y>H))continue;
+      if(hitsBell(f,W/2,H/2,R+10)||placed.some(p=>overlap(p.pts,f.pts)))continue;
+      found++;
+      // of the valid spots, keep the one with the most room, so they spread out
+      f.room=Math.min(Infinity,...placed.map(p=>Math.hypot(p.x-f.x,p.y-f.y)));
+      if(!best||f.room>best.room)best=f;
+    }
+    if(!best)return null;
+    placed.push(best);
+  }
+  return placed;
+}
+
+let lastW=0,lastH=0;
+function layout(){
+  const W=document.documentElement.clientWidth,H=window.innerHeight;
+  // ignore small height changes from the mobile address bar
+  if(W===lastW&&Math.abs(H-lastH)<120)return;
+  lastW=W;lastH=H;
+  const D=Math.round(Math.max(110,Math.min(W*.42,H*.38,320)));
+  bell.style.width=bell.style.height=D+'px';
+  let placed=null,base=Math.min(Math.sqrt(W*H/8)*.8,260);
+  while(!placed&&base>24){placed=tryLayout(W,H,D/2,base);base*=.94;}
+  layer.textContent='';
+  (placed||[]).forEach(f=>{const el=document.createElement('div');el.className='fruit';
+    el.style.cssText=`width:${f.w}px;height:${f.h}px;--img:url("../assets/fruits/${f.name}.png");transform:translate(${f.x-f.w/2}px,${f.y-f.h/2}px) rotate(${f.a}rad)`;
+    layer.appendChild(el);});
+}
+addEventListener('resize',layout);
+layout();
+
+const pin=document.getElementById('pin'),tip=document.getElementById('tip'),dome=bell.querySelector('svg');
+const AC=window.AudioContext||window.webkitAudioContext;
+const audio=new AC({latencyHint:'interactive'}),out=audio.createDynamicsCompressor();
+out.connect(audio.destination);
+let ting=null,offset=0;
+const voices=[];
+// download and decode once, so every press plays instantly from memory
+fetch('../mp3/ting.mpeg').then(r=>r.arrayBuffer())
+  .then(d=>new Promise((ok,no)=>audio.decodeAudioData(d,ok,no)))
+  .then(buf=>{ting=buf;
+    const s=buf.getChannelData(0);let i=0;
+    while(i<s.length&&Math.abs(s[i])<.02)i++;      // skip silence before the strike
+    offset=i<s.length?i/buf.sampleRate:0;})
+  .catch(e=>console.error('Could not load ting.mpeg',e));
+
+let tipAnim,domeAnim;
+function ring(){
+  if(audio.state!=='running')audio.resume();
+  if(ting){
+    const src=audio.createBufferSource();src.buffer=ting;src.connect(out);src.start(0,offset);
+    voices.push(src);
+    if(voices.length>24)voices.shift().stop();     // cap overlapping tings so fast tapping stays clean
+    src.onended=()=>{const i=voices.indexOf(src);if(i>-1)voices.splice(i,1);};
+  }
+  // restart the press animation on every hit, with no timers to queue up
+  tipAnim?.cancel();domeAnim?.cancel();
+  tipAnim=tip.animate?.([{transform:'translateY(5px)'},{transform:'none'}],{duration:110,easing:'ease-out'});
+  domeAnim=dome.animate?.([{transform:'scale(.965)'},{transform:'scale(1.012)'},{transform:'none'}],{duration:180});
+}
+// pointerdown fires as the finger lands; click would wait for it to lift
+pin.addEventListener('pointerdown',e=>{e.preventDefault();ring();});
+pin.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();ring();}});
+pin.addEventListener('contextmenu',e=>e.preventDefault());
+// some phones only unlock sound when a touch ends
+addEventListener('touchend',()=>{if(audio.state!=='running')audio.resume();},{passive:true});
+})();
+</script>
+</body>
+</html>
