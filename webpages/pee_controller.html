@@ -10,16 +10,28 @@ button{font-size:19px;padding:13px 28px;border-radius:30px;border:0;background:#
 #meter div{position:absolute;inset:0;clip-path:polygon(0 0,100% 0,50% 100%)}
 #off{background:linear-gradient(#5a1d1d,#1d4a26)}
 #on{background:linear-gradient(#e5231b,#ff9f1c 35%,#ffe135 65%,#2fbf4a)}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;max-width:360px}
+.pick button{height:92px;border-radius:18px;border:4px solid transparent;background:#3a3431;color:#fff}
+.pick button.on{border-color:#ffd23f;background:#5a4a2a}
+#lid{position:absolute;right:12px;top:12px;width:54px;height:54px;padding:0;background:#4a4441;color:#ddd;font-size:14px}
 </style></head><body>
 <section id="lobby"><h1>Join the game</h1><input id="code" maxlength="4" placeholder="CODE" autocomplete="off">
 <button id="go">Join</button><p id="msg">Type the code shown on the laptop.</p></section>
-<section id="play" hidden><div id="info">Connected</div>
+<section id="setup" hidden><h2 id="who">Choose your toilet</h2>
+<div class="pick"><button data-s="royal">👑 Royal</button><button data-s="japan">🎌 Japanese bidet</button><button data-s="korea">🇰🇷 Korean smart</button><button data-s="usa">🇺🇸 American classic</button></div>
+<button id="ready">Play</button><p id="wait">Look at the laptop to see it.</p></section>
+<section id="play" hidden><button id="lid">Lid</button><div id="info">Connected</div>
 <div id="meter"><div id="off"></div><div id="on"></div></div>
 <button id="centre">Set this as straight ahead</button></section>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let conn,power=0,now=null,zero=null,held=null;
+let conn,power=0,now=null,zero=null,held=null,phase='';
+const send=d=>{if(conn&&conn.open)conn.send(d);};
+function screens(id){for(const s of ['lobby','setup','play'])$(s).hidden=s!==id;}
+document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>send({style:b.dataset.s}));
+$('ready').onclick=()=>send({play:true});
+$('lid').onclick=()=>send({lid:true});
 $('code').value=new URLSearchParams(location.search).get('code')||'';
 
 function show(p){power=p;$('on').style.clipPath=`polygon(${(1-p)*50}% ${(1-p)*100}%,${50+p*50}% ${(1-p)*100}%,50% 100%)`;}
@@ -43,15 +55,22 @@ $('go').onclick=async()=>{
   }catch(e){}
   addEventListener('deviceorientation',onTilt);
   $('msg').textContent='Connecting…';$('go').disabled=true;
-  const fail=t=>{$('lobby').hidden=false;$('play').hidden=true;$('go').disabled=false;$('msg').textContent=t;};
+  const fail=t=>{screens('lobby');phase='';$('go').disabled=false;$('msg').textContent=t;};
   const peer=new Peer();
   peer.on('error',e=>{fail(e.type==='peer-unavailable'?'No game with that code.':'Connection problem: '+e.type);peer.destroy();});
   peer.on('open',()=>{
     conn=peer.connect('plobby-'+code,{serialization:'json'});
-    conn.on('open',()=>{$('lobby').hidden=true;$('play').hidden=false;zero=null;});
+    conn.on('open',()=>screens('setup'));
     conn.on('data',d=>{
       if(d.full){fail('This game already has two players.');peer.destroy();return;}
-      $('info').textContent=d.over?'Game over. Look at the laptop.':`Player ${d.player}: tank ${Math.round(d.tank)}%, in the bowl ${Math.round(d.score)}`;
+      const playing=d.phase==='play'||d.phase==='over';
+      if(playing&&phase!=='play'&&phase!=='over')zero=now&&{...now};   // the way you hold it now is straight ahead
+      phase=d.phase;screens(playing?'play':'setup');
+      $('who').textContent=`Player ${d.player}, choose your toilet`;
+      document.querySelectorAll('.pick button').forEach(b=>b.classList.toggle('on',b.dataset.s===d.style));
+      $('ready').textContent=d.ready?'Ready!':'Play';
+      $('wait').textContent=d.phase==='count'?'Get set…':d.ready?'Waiting for the other player.':'Look at the laptop to see it.';
+      $('info').textContent=d.phase==='over'?'Game over. Look at the laptop.':`Tank ${Math.round(d.tank)}%, in the bowl ${Math.round(d.score)}`;
     });
     conn.on('close',()=>{fail('Disconnected. Join again.');peer.destroy();});
   });
