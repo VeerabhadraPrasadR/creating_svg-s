@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Call Bell Exp</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;font-family:Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+</style>
+<style>
+/* ===== Call bell + fruit wallpaper ===== */
+/* Change these three to restyle the wallpaper */
+:root{--bg:#3b261c;--doodle-color:#e8cdb5;--fruit-opacity:.28}
+body{background:var(--bg);color:#f4ece6;overflow:hidden}
+#fruits{position:fixed;inset:0;pointer-events:none}
+.fruit{position:absolute;left:0;top:0;background:var(--doodle-color);opacity:var(--fruit-opacity);
+ -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+#bell{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%)}
+#bell svg{display:block;width:100%;height:100%}
+#pin{position:absolute;left:37%;top:37%;width:26%;height:26%;border:0;border-radius:50%;background:transparent;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none}
+#pin:focus-visible{outline:3px dashed #3b261c}
+body{touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#bell{z-index:999}
+#bell svg{overflow:visible}
+</style>
+</head>
+<body>
+<div id="fruits" aria-hidden="true"></div>
+<div id="bell">
+<svg viewBox="0 0 200 200" aria-hidden="true">
+<defs><linearGradient id="gt" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#9AA0A6"/></linearGradient>
+<linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F2F2F2"/><stop offset="1" stop-color="#6E737A"/></linearGradient></defs>
+<path id="sw" fill="#000" fill-opacity=".45"/><circle cx="100" cy="100" r="100" fill="#5A3A29"/><circle cx="100" cy="94" r="94" fill="#A9744F"/>
+<path id="sd" fill="#000"/><circle cx="98" cy="96" r="86" fill="url(#gb)"/>
+<path id="sp" fill="#000"/><circle id="tip" cx="98" cy="98" r="13" fill="url(#gt)"/>
+</svg><button id="pin" type="button" aria-label="Ring the bell"></button></div>
+<script>
+(function(){
+// Your original square PNGs. Names are case-sensitive.
+const FILES=['strawberry','Banana','green','purple'].map(n=>`../assets/fruits/${n}.png`);
+let IMAGES=[];
+// find where the drawing sits inside each transparent square, so collisions use the drawing
+function measure(src){return new Promise(done=>{const img=new Image();
+  img.onload=()=>{const N=256,c=document.createElement('canvas');c.width=c.height=N;
+    const g=c.getContext('2d');g.drawImage(img,0,0,N,N);const d=g.getImageData(0,0,N,N).data;
+    let x0=N,y0=N,x1=0,y1=0;
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(d[(y*N+x)*4+3]>20){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x+1);y1=Math.max(y1,y+1);}
+    done(x1>x0?{src,x:x0/N,y:y0/N,w:(x1-x0)/N,h:(y1-y0)/N}:null);};
+  img.onerror=()=>{console.error('Missing image: '+src);done(null);};
+  img.src=src;});}
+const layer=document.getElementById('fruits'),bell=document.getElementById('bell');
+const rand=(a,b)=>a+Math.random()*(b-a);
+
+// Rotated rectangle -> 4 corners
+function corners(x,y,w,h,a){const c=Math.cos(a),s=Math.sin(a);
+  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[x+i*w/2*c-j*h/2*s,y+i*w/2*s+j*h/2*c]);}
+// Separating axis test for two convex quads
+function overlap(a,b){for(const p of [a,b])for(let i=0;i<4;i++){
+  const q=p[(i+1)%4],nx=q[1]-p[i][1],ny=p[i][0]-q[0];
+  const A=a.map(v=>v[0]*nx+v[1]*ny),B=b.map(v=>v[0]*nx+v[1]*ny);
+  if(Math.max(...A)<Math.min(...B)||Math.max(...B)<Math.min(...A))return false;}
+  return true;}
+
+// true random whole number from 0 to n-1
+const randInt=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
+// 4 to 30 fruits, never the same count twice in a row
+let previous=0;
+try{previous=+localStorage.getItem('fruitCount')||0;}catch(e){}
+let COUNT;
+do{COUNT=4+randInt(27);}while(COUNT===previous);
+try{localStorage.setItem('fruitCount',COUNT);}catch(e){}
+// each fruit gets its own picture and size, kept the same if the screen resizes
+const order=[0,1,2,3].sort(()=>Math.random()-.5);
+const FRUITS=Array.from({length:COUNT},(_,i)=>({pick:order[i%4],scale:rand(.7,1.25)})).sort((a,b)=>b.scale-a.scale);
+
+function tryLayout(W,H,R,base){
+  const placed=[];
+  for(const {pick,scale} of FRUITS){
+    const im=IMAGES[pick%IMAGES.length],size=base*scale,m=Math.max(im.w,im.h);
+    const w=size*im.w/m,h=size*im.h/m;
+    let best=null,found=0;
+    for(let t=0;t<900&&found<20;t++){
+      const f={im,w,h,a:rand(-Math.PI,Math.PI),x:rand(0,W),y:rand(0,H)};
+      f.pts=corners(f.x,f.y,w+6,h+6,f.a);
+      if(f.pts.some(([x,y])=>x<0||y<0||x>W||y>H))continue;
+      // may tuck under the bell, but not be completely hidden by it
+      if(f.pts.every(([x,y])=>Math.hypot(x-W/2,y-H/2)<R)||placed.some(p=>overlap(p.pts,f.pts)))continue;
+      found++;
+      // of the valid spots, keep the one with the most room, so they spread out
+      f.room=Math.min(Infinity,...placed.map(p=>Math.hypot(p.x-f.x,p.y-f.y)));
+      if(!best||f.room>best.room)best=f;
+    }
+    if(!best)return null;
+    placed.push(best);
+  }
+  return placed;
+}
+
+let lastW=0,lastH=0;
+function layout(){
+  const W=document.documentElement.clientWidth,H=window.innerHeight;
+  // ignore small height changes from the mobile address bar
+  if(W===lastW&&Math.abs(H-lastH)<120)return;
+  lastW=W;lastH=H;
+  const D=Math.round(Math.max(110,Math.min(W*.42,H*.38,320)));
+  bell.style.width=bell.style.height=D+'px';
+  let placed=null,base=Math.min(Math.sqrt(W*H/COUNT)*.8,230);
+  while(IMAGES.length&&!placed&&base>12){placed=tryLayout(W,H,D/2,base);base*=.94;}
+  layer.textContent='';
+  (placed||[]).forEach(f=>{const el=document.createElement('div');el.className='fruit';
+    const sw=f.w/f.im.w,sh=f.h/f.im.h;   // size of the full square PNG on screen
+    el.style.cssText=`width:${f.w}px;height:${f.h}px;transform:translate(${f.x-f.w/2}px,${f.y-f.h/2}px) rotate(${f.a}rad)`;
+    for(const pre of ['-webkit-mask','mask']){
+      el.style.setProperty(pre+'-image',`url("${f.im.src}")`);
+      el.style.setProperty(pre+'-size',`${sw}px ${sh}px`);
+      el.style.setProperty(pre+'-position',`${-f.im.x*sw}px ${-f.im.y*sh}px`);
+    }
+    layer.appendChild(el);});
+}
+layout();   // size the bell straight away
+Promise.all(FILES.map(measure)).then(r=>{IMAGES=r.filter(Boolean);lastW=0;layout();addEventListener('resize',layout);});
+
+const pin=document.getElementById('pin'),tip=document.getElementById('tip'),dome=bell.querySelector('svg');
+const AC=window.AudioContext||window.webkitAudioContext;
+const audio=new AC({latencyHint:'interactive'}),out=audio.createDynamicsCompressor();
+out.connect(audio.destination);
+let ting=null,offset=0;
+const voices=[];
+// download and decode once, so every press plays instantly from memory
+fetch('../mp3/halli_galli/ting.mpeg').then(r=>r.arrayBuffer())
+  .then(d=>new Promise((ok,no)=>audio.decodeAudioData(d,ok,no)))
+  .then(buf=>{ting=buf;
+    const s=buf.getChannelData(0);let i=0;
+    while(i<s.length&&Math.abs(s[i])<.02)i++;      // skip silence before the strike
+    offset=i<s.length?i/buf.sampleRate:0;})
+  .catch(e=>console.error('Could not load ting.mpeg',e));
+
+let tipAnim,domeAnim;
+function ring(){
+  if(audio.state!=='running')audio.resume();
+  if(ting){
+    const src=audio.createBufferSource();src.buffer=ting;src.connect(out);src.start(0,offset);
+    voices.push(src);
+    if(voices.length>24)voices.shift().stop();     // cap overlapping tings so fast tapping stays clean
+    src.onended=()=>{const i=voices.indexOf(src);if(i>-1)voices.splice(i,1);};
+  }
+  // restart the press animation on every hit, with no timers to queue up
+  tipAnim?.cancel();domeAnim?.cancel();
+  tipAnim=tip.animate?.([{transform:'translateY(5px)'},{transform:'none'}],{duration:110,easing:'ease-out'});
+  domeAnim=dome.animate?.([{transform:'scale(.965)'},{transform:'scale(1.012)'},{transform:'none'}],{duration:180});
+}
+// a finger or click anywhere on the page rings instantly
+addEventListener('pointerdown',e=>{e.preventDefault();if(e.button===0)ring();},{passive:false});
+addEventListener('pointerup',()=>{if(audio.state!=='running')audio.resume();});
+pin.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();ring();}});
+addEventListener('contextmenu',e=>e.preventDefault());
+// some phones only unlock sound when a touch ends
+addEventListener('touchend',()=>{if(audio.state!=='running')audio.resume();},{passive:true});
+})();
+</script>
+<script>
+/* ===== Liquid shadows: tilt and shake ===== */
+(function(){
+// [element, centre x, centre y, radius, how far it can travel]
+const SHADOWS=[['sw',100,100,100,15],['sd',98,96,86,9],['sp',98,98,13,8]]
+  .map(([id,x,y,r,reach],i)=>({el:document.getElementById(id),x,y,r,reach,
+    px:.45,py:.55,vx:0,vy:0,k:[38,60,95][i],damp:[4.2,4.8,5.5][i]}));  // heavier layers swing slower
+let tx=.45,ty=.55,slosh=0,phase=0,last=performance.now();
+const clamp=(v,m)=>Math.max(-m,Math.min(m,v));
+// turn phone directions into screen directions for portrait and landscape
+function toScreen(x,y){
+  const a=(((screen.orientation&&screen.orientation.angle)??window.orientation??0)+360)%360;
+  return a===90?[y,-x]:a===270?[-y,x]:a===180?[-x,-y]:[x,y];
+}
+function push(x,y){          // a jolt: throws the liquid the opposite way
+  for(const s of SHADOWS){s.vx-=x*.55;s.vy-=y*.55;}
+  slosh=Math.min(1,slosh+Math.hypot(x,y)*.06);
+}
+function onTilt(e){
+  if(e.beta===null||e.gamma===null)return;
+  const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180;
+  const [x,y]=toScreen(Math.sin(g)*Math.cos(b),Math.sin(b));   // direction of "downhill"
+  tx=clamp(x*1.3+.12,1);ty=clamp(y*1.3+.16,1);
+}
+let prev=null;
+function onMotion(e){
+  let a=e.acceleration;
+  if(!a||a.x===null){       // phones without a linear sensor: use the change between readings
+    const g=e.accelerationIncludingGravity;
+    if(!g||g.x===null)return;
+    a=prev?{x:g.x-prev.x,y:g.y-prev.y}:{x:0,y:0};
+    prev={x:g.x,y:g.y};
+  }
+  if(Math.hypot(a.x,a.y)<1.2)return;               // ignore hand tremor
+  const [x,y]=toScreen(a.x,-a.y);
+  push(clamp(x,25)*.35,clamp(y,25)*.35);
+}
+function listen(){
+  addEventListener('deviceorientation',onTilt);
+  addEventListener('devicemotion',onMotion);
+}
+// iPhones ask for permission after a tap; Android phones start straight away
+const needs=[window.DeviceMotionEvent,window.DeviceOrientationEvent].filter(E=>E&&E.requestPermission);
+if(needs.length){
+  addEventListener('touchend',()=>Promise.all(needs.map(E=>E.requestPermission()))
+    .then(r=>{if(r.every(v=>v==='granted'))listen();}).catch(()=>{}),{once:true});
+}else listen();
+// on a computer, the mouse stands in for tilting
+addEventListener('pointermove',e=>{if(e.pointerType==='mouse'){
+  tx=clamp((e.clientX/innerWidth-.5)*2,1);ty=clamp((e.clientY/innerHeight-.5)*2,1);}});
+// a tap makes a small splash
+addEventListener('pointerdown',()=>{slosh=Math.min(1,slosh+.25);});
+
+// wobbly circle: smooth at rest, rippling after movement
+function blob(cx,cy,r,wave,p){
+  let d='';
+  for(let i=0;i<48;i++){
+    const t=i/48*Math.PI*2,rr=r*(1+wave*(Math.sin(3*t+p)+.6*Math.sin(5*t-p*1.4)));
+    d+=(i?'L':'M')+(cx+rr*Math.cos(t)).toFixed(1)+' '+(cy+rr*Math.sin(t)).toFixed(1);
+  }
+  return d+'Z';
+}
+function frame(now){
+  const dt=Math.min((now-last)/1000,.033);last=now;
+  phase+=dt*11;slosh*=Math.exp(-dt*2.2);
+  for(const s of SHADOWS){
+    s.vx+=((tx-s.px)*s.k-s.vx*s.damp)*dt;
+    s.vy+=((ty-s.py)*s.k-s.vy*s.damp)*dt;
+    s.px+=s.vx*dt;s.py+=s.vy*dt;
+    const len=Math.hypot(s.px,s.py);
+    if(len>1.25){s.px*=1.25/len;s.py*=1.25/len;s.vx*=.6;s.vy*=.6;}   // bounce off the rim
+    s.el.setAttribute('d',blob(s.x+s.px*s.reach,s.y+s.py*s.reach,s.r,slosh*.035,phase));
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
