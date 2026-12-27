@@ -11,11 +11,12 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;font-fam
 </style>
 <style>
 /* ===== Call bell + fruit wallpaper ===== */
-:root{--bg:#3b261c;--fruit-opacity:.25}
+/* Change these three to restyle the wallpaper */
+:root{--bg:#3b261c;--doodle-color:#e8cdb5;--fruit-opacity:.28}
 body{background:var(--bg);color:#f4ece6;overflow:hidden}
 #fruits{position:fixed;inset:0;pointer-events:none}
-.fruit{position:absolute;left:0;top:0;background:var(--tint);opacity:var(--fruit-opacity);
- -webkit-mask:var(--img) center/100% 100% no-repeat;mask:var(--img) center/100% 100% no-repeat}
+.fruit{position:absolute;left:0;top:0;background:var(--doodle-color);opacity:var(--fruit-opacity);
+ -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 #bell{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%)}
 #bell svg{display:block;width:100%;height:100%}
 #pin{position:absolute;left:37%;top:37%;width:26%;height:26%;border:0;border-radius:50%;background:transparent;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none}
@@ -35,15 +36,20 @@ body{background:var(--bg);color:#f4ece6;overflow:hidden}
 </svg><button id="pin" type="button" aria-label="Ring the bell"></button></div>
 <script>
 (function(){
-// [file, width, height] of each trimmed PNG
-const IMAGES=[['strawberry',394,512],['banana',317,512],['green',490,512],['purple',402,512]];
+// Your original square PNGs. Names are case-sensitive.
+const FILES=['strawberry','Banana','green','purple'].map(n=>`../assets/fruits/${n}.png`);
+let IMAGES=[];
+// find where the drawing sits inside each transparent square, so collisions use the drawing
+function measure(src){return new Promise(done=>{const img=new Image();
+  img.onload=()=>{const N=256,c=document.createElement('canvas');c.width=c.height=N;
+    const g=c.getContext('2d');g.drawImage(img,0,0,N,N);const d=g.getImageData(0,0,N,N).data;
+    let x0=N,y0=N,x1=0,y1=0;
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(d[(y*N+x)*4+3]>20){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x+1);y1=Math.max(y1,y+1);}
+    done(x1>x0?{src,x:x0/N,y:y0/N,w:(x1-x0)/N,h:(y1-y0)/N}:null);};
+  img.onerror=()=>{console.error('Missing image: '+src);done(null);};
+  img.src=src;});}
 const layer=document.getElementById('fruits'),bell=document.getElementById('bell');
 const rand=(a,b)=>a+Math.random()*(b-a);
-
-// Fruit colour follows the background: lighter on dark, darker on light
-const bg=getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number);
-const dark=.299*bg[0]+.587*bg[1]+.114*bg[2]<128, to=dark?255:0;
-layer.style.setProperty('--tint','rgb('+bg.slice(0,3).map(v=>Math.round(v+(to-v)*(dark?.9:.8)))+')');
 
 // Rotated rectangle -> 4 corners
 function corners(x,y,w,h,a){const c=Math.cos(a),s=Math.sin(a);
@@ -65,11 +71,11 @@ function tryLayout(W,H,R,base){
   const picks=[0,1,2,3,0,1,2,3].sort(()=>Math.random()-.5);
   const placed=[];
   for(let k=0;k<8;k++){
-    const [name,iw,ih]=IMAGES[picks[k]],size=base*sizes[k],m=Math.max(iw,ih);
-    const w=size*iw/m,h=size*ih/m;
+    const im=IMAGES[picks[k]%IMAGES.length],size=base*sizes[k],m=Math.max(im.w,im.h);
+    const w=size*im.w/m,h=size*im.h/m;
     let best=null,found=0;
     for(let t=0;t<900&&found<20;t++){
-      const f={name,w,h,a:rand(-Math.PI,Math.PI),x:rand(0,W),y:rand(0,H)};
+      const f={im,w,h,a:rand(-Math.PI,Math.PI),x:rand(0,W),y:rand(0,H)};
       f.pts=corners(f.x,f.y,w+8,h+8,f.a);
       if(f.pts.some(([x,y])=>x<0||y<0||x>W||y>H))continue;
       if(hitsBell(f,W/2,H/2,R+10)||placed.some(p=>overlap(p.pts,f.pts)))continue;
@@ -93,14 +99,20 @@ function layout(){
   const D=Math.round(Math.max(110,Math.min(W*.42,H*.38,320)));
   bell.style.width=bell.style.height=D+'px';
   let placed=null,base=Math.min(Math.sqrt(W*H/8)*.8,260);
-  while(!placed&&base>24){placed=tryLayout(W,H,D/2,base);base*=.94;}
+  while(IMAGES.length&&!placed&&base>24){placed=tryLayout(W,H,D/2,base);base*=.94;}
   layer.textContent='';
   (placed||[]).forEach(f=>{const el=document.createElement('div');el.className='fruit';
-    el.style.cssText=`width:${f.w}px;height:${f.h}px;--img:url("../assets/fruits/${f.name}.png");transform:translate(${f.x-f.w/2}px,${f.y-f.h/2}px) rotate(${f.a}rad)`;
+    const sw=f.w/f.im.w,sh=f.h/f.im.h;   // size of the full square PNG on screen
+    el.style.cssText=`width:${f.w}px;height:${f.h}px;transform:translate(${f.x-f.w/2}px,${f.y-f.h/2}px) rotate(${f.a}rad)`;
+    for(const pre of ['-webkit-mask','mask']){
+      el.style.setProperty(pre+'-image',`url("${f.im.src}")`);
+      el.style.setProperty(pre+'-size',`${sw}px ${sh}px`);
+      el.style.setProperty(pre+'-position',`${-f.im.x*sw}px ${-f.im.y*sh}px`);
+    }
     layer.appendChild(el);});
 }
-addEventListener('resize',layout);
-layout();
+layout();   // size the bell straight away
+Promise.all(FILES.map(measure)).then(r=>{IMAGES=r.filter(Boolean);lastW=0;layout();addEventListener('resize',layout);});
 
 const pin=document.getElementById('pin'),tip=document.getElementById('tip'),dome=bell.querySelector('svg');
 const AC=window.AudioContext||window.webkitAudioContext;
@@ -109,7 +121,7 @@ out.connect(audio.destination);
 let ting=null,offset=0;
 const voices=[];
 // download and decode once, so every press plays instantly from memory
-fetch('../mp3/ting.mpeg').then(r=>r.arrayBuffer())
+fetch('../mp3/halli_galli/ting.mpeg').then(r=>r.arrayBuffer())
   .then(d=>new Promise((ok,no)=>audio.decodeAudioData(d,ok,no)))
   .then(buf=>{ting=buf;
     const s=buf.getChannelData(0);let i=0;
